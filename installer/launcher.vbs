@@ -33,7 +33,7 @@ WaitForServer
 
 Sub StartServer()
   Dim nodeExe, mainJs
-  nodeExe = appDir & "\node\node.exe"
+  nodeExe = appDir & "\node\tokopodomoro-server.exe"
   mainJs = appDir & "\app\main.js"
   If Not fso.FileExists(nodeExe) Or Not fso.FileExists(mainJs) Then
     Fail "File aplikasi tidak lengkap. Pasang ulang TOKO PODOMORO." & vbCrLf & appDir

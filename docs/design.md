@@ -522,7 +522,7 @@ Stage 6. Windows only (10 / 11, 64-bit).
 - Flow:
   1. Port: from `C:\ProgramData\TokoPodomoro\config.json` (`"port"`), default `4747`.
   2. If `GET http://127.0.0.1:<port>/api/health` answers `"status":"ok"`, the server already runs: only open the window. This prevents a duplicate server.
-  3. Otherwise start `node\node.exe app\main.js` hidden, with `NODE_ENV=production` (data in ProgramData, section 2.1) and output to `server.log` in the data folder.
+  3. Otherwise start `node\tokopodomoro-server.exe app\main.js` hidden, with `NODE_ENV=production` (data in ProgramData, section 2.1) and output to `server.log` in the data folder. The server binary is a renamed copy of Node 26 so it is unique by name (easy to kill on upgrade, no confusion with other Node installs on the PC).
   4. Poll `/api/health` every 250 ms for up to 15 s. When it answers, open the window.
   5. Window: `msedge.exe --app=http://127.0.0.1:<port>` (Edge found via App Paths or its usual folders); if Edge is not installed, the default browser.
 - Errors are shown in a message box (Indonesian):
@@ -532,11 +532,11 @@ Stage 6. Windows only (10 / 11, 64-bit).
 
 ### 11.2 Installer (`installer/toko-podomoro.nsi`, NSIS 3)
 - Requires 64-bit Windows and admin rights. Indonesian UI. Output `installer/output/TokoPodomoro-Setup-<version>.exe`.
-- Installs to `C:\Program Files\TokoPodomoro\`: `launcher.vbs`, `node\node.exe` (portable Node 26 x64), `app\` (server bundle `main.js`, `drizzle\` migrations, `public\` web app, `node_modules\` with `better-sqlite3` and `pdfkit`, kept external by esbuild).
+- Installs to `C:\Program Files\TokoPodomoro\`: `launcher.vbs`, `node\tokopodomoro-server.exe` (portable Node 26 x64, renamed from `node.exe` on the way out), `app\` (server bundle `main.js`, `drizzle\` migrations, `public\` web app, `node_modules\` with `better-sqlite3` and `pdfkit`, kept external by esbuild).
 - Creates `C:\ProgramData\TokoPodomoro\` and grants local Users modify rights: the server runs as the logged-in user, not as the admin who installed it.
 - Shortcuts (all users): desktop, Start Menu (app + uninstall), Startup (autostart on login).
-- Upgrade: stops the running server (only the `node.exe` of this install folder), replaces `app\` and `node\`; data untouched. Migrations run on the next start (no automatic backup before migrate yet; Stage 10).
-- Uninstall: stops the server, removes program files, shortcuts, and the registry entry; keeps `C:\ProgramData\TokoPodomoro\`.
+- Upgrade: stops the running server (matches `tokopodomoro-server.exe`, `wscript.exe` running our launcher, and any legacy `node.exe` in the install folder — other Node processes on the PC are untouched), replaces `app\` and `node\`. The server binary is extracted as `tokopodomoro-server.exe.new`, retried up to 5x if a lock lingers, then renamed into place; if the final rename still cannot happen (rare — antivirus holding the handle), it is scheduled via `MoveFileEx(MOVEFILE_DELAY_UNTIL_REBOOT)` and the Finish page offers a restart. Data untouched. Migrations run on the next start (no automatic backup before migrate yet; Stage 10).
+- Uninstall: stops the server, removes program files, shortcuts, and the registry entry. By default keeps `C:\ProgramData\TokoPodomoro\` (database, config, backups); offers a "Hapus juga data toko?" prompt (default: Tidak) when run interactively. Silent uninstall (`/S`) always keeps data. Receipt PDFs in `%USERPROFILE%\Documents\TokoPodomoro\Nota\` are never touched.
 - Not code-signed: Windows SmartScreen warns on first run ("More info" -> "Run anyway"); see `README.md`.
 
 ### 11.3 Building the installer
