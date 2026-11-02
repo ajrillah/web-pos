@@ -21,6 +21,15 @@ if (!fs.existsSync(path.join(dist, 'main.js')) || !fs.existsSync(path.join(dist,
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(dist, out, { recursive: true });
 
+const logoIco = path.join(import.meta.dirname, 'logo.ico');
+if (!fs.existsSync(logoIco)) {
+  console.error(
+    'installer/logo.ico is missing. Run `node scripts/generate-logo-assets.mjs` first.',
+  );
+  process.exit(1);
+}
+fs.copyFileSync(logoIco, path.join(out, 'logo.ico'));
+
 /** node_modules directory a package's real folder sits in (pnpm keeps dependencies there). */
 const nodeModulesOf = (source, name) => source.slice(0, -(name.length + 1));
 
