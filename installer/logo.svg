@@ -1,0 +1,11 @@
+<svg viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TOKO PODOMORO">
+  <title>TOKO PODOMORO</title>
+  <rect width="256" height="256" rx="56" fill="#0E5E5A"/>
+  <path d="M48 100 L128 60 L208 100" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M48 100 C48 100 68 120 88 100 C108 80 108 120 128 100 C148 80 148 120 168 100 C188 80 208 100 208 100" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  <rect x="60" y="108" width="136" height="96" rx="6" stroke="#fff" stroke-width="7"/>
+  <rect x="104" y="144" width="48" height="60" rx="4" stroke="#fff" stroke-width="6"/>
+  <circle cx="143" cy="174" r="5" fill="#fff"/>
+  <rect x="72" y="120" width="24" height="24" rx="3" stroke="#fff" stroke-width="5"/>
+  <rect x="160" y="120" width="24" height="24" rx="3" stroke="#fff" stroke-width="5"/>
+</svg>
