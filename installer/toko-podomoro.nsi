@@ -42,7 +42,7 @@ SetCompressor /SOLID lzma
 ; Shortcuts run the launcher with wscript (no console window). Not $SYSDIR: this installer is a
 ; 32-bit program, where $SYSDIR is SysWOW64; the stored path must be the 64-bit System32.
 !define LAUNCH_TARGET "$WINDIR\System32\wscript.exe"
-!define LAUNCH_ICON "$WINDIR\System32\shell32.dll"
+!define LAUNCH_ICON "$INSTDIR\logo.ico"
 !define LAUNCH_ARGS '"$INSTDIR\launcher.vbs"'
 
 Name "${APP_NAME}"
@@ -54,6 +54,10 @@ InstallDir "$PROGRAMFILES64\${APP_KEY}"
 RequestExecutionLevel admin
 ShowInstDetails show
 ShowUninstDetails show
+
+; Setup and uninstaller executable icons.
+Icon "logo.ico"
+UninstallIcon "logo.ico"
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey /LANG=0 "ProductName" "${APP_NAME}"
@@ -161,6 +165,7 @@ Section "Install"
 
   SetOutPath "$INSTDIR"
   File "launcher.vbs"
+  File "logo.ico"
   SetOutPath "$INSTDIR\app"
   File /r "${APP_DIR}\*.*"
   ; Server binary last: it is the only file a running install can still have locked, and the
@@ -175,11 +180,11 @@ Section "Install"
 
   ; Shortcuts: desktop, Start Menu, and Startup (autostart on login, every user).
   SetOutPath "$INSTDIR"
-  CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "${LAUNCH_TARGET}" '${LAUNCH_ARGS}' "${LAUNCH_ICON}" 12
+  CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "${LAUNCH_TARGET}" '${LAUNCH_ARGS}' "${LAUNCH_ICON}" 0
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"
-  CreateShortcut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "${LAUNCH_TARGET}" '${LAUNCH_ARGS}' "${LAUNCH_ICON}" 12
+  CreateShortcut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "${LAUNCH_TARGET}" '${LAUNCH_ARGS}' "${LAUNCH_ICON}" 0
   CreateShortcut "$SMPROGRAMS\${APP_NAME}\Hapus ${APP_NAME}.lnk" "$INSTDIR\uninstall.exe"
-  CreateShortcut "$SMSTARTUP\${APP_NAME}.lnk" "${LAUNCH_TARGET}" '${LAUNCH_ARGS}' "${LAUNCH_ICON}" 12
+  CreateShortcut "$SMSTARTUP\${APP_NAME}.lnk" "${LAUNCH_TARGET}" '${LAUNCH_ARGS}' "${LAUNCH_ICON}" 0
 
   WriteUninstaller "$INSTDIR\uninstall.exe"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME}"
@@ -203,6 +208,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\app"
   RMDir /r "$INSTDIR\node"
   Delete "$INSTDIR\launcher.vbs"
+  Delete "$INSTDIR\logo.ico"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 

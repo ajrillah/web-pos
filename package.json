@@ -20,6 +20,8 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
+    "png-to-ico": "^3.0.2",
+    "sharp": "^0.35.5",
     "typescript": "7.0.2"
   }
 }
