@@ -100,7 +100,6 @@ export function receiptLines(sale: Sale, settings: Settings, { draft }: ReceiptO
   }
   lines.push(rule);
   lines.push(`Total Item: ${sale.itemCount}`);
-  lines.push(...columns('Subtotal', formatInteger(sale.subtotal), w));
   if (sale.roundingAmount !== 0) {
     lines.push(...columns('Pembulatan', formatInteger(sale.roundingAmount), w));
   }
@@ -110,20 +109,19 @@ export function receiptLines(sale: Sale, settings: Settings, { draft }: ReceiptO
       payment.method === 'cash' ? 'Tunai' : payment.method === 'qris' ? 'QRIS' : 'Transfer';
     lines.push(...columns(methodLabel, formatInteger(payment.amount), w));
   }
-  if (sale.debtAmount > 0) {
-    lines.push(...columns('Kasbon', formatInteger(sale.debtAmount), w));
-    const before = (sale.customerBalanceAfter ?? sale.debtAmount) - sale.debtAmount;
-    lines.push(...columns('Kasbon Sebelumnya', formatRupiah(before), w));
-    lines.push(...columns('Kasbon Transaksi Ini', formatRupiah(sale.debtAmount), w));
-    lines.push(
-      ...columns('Total Kasbon', formatRupiah(sale.customerBalanceAfter ?? sale.debtAmount), w),
-    );
-  } else {
+  if (sale.debtAmount === 0) {
     // Total < 0: every item on the sale was a return, so the store pays the customer back.
     lines.push(
       ...columns(sale.total < 0 ? 'Pengembalian' : 'Kembali', formatInteger(sale.changeAmount), w),
     );
   }
+  // Kasbon info always prints (MS6), even 0 for a paid-in-full or UMUM sale, so the customer's
+  // running balance is always on the receipt.
+  const kasbonAfter = sale.customerBalanceAfter ?? 0;
+  const kasbonBefore = kasbonAfter - sale.debtAmount;
+  lines.push(...columns('Kasbon', formatInteger(sale.debtAmount), w));
+  lines.push(...columns('Kasbon Sebelumnya', formatRupiah(kasbonBefore), w));
+  lines.push(...columns('Total Kasbon', formatRupiah(kasbonAfter), w));
   lines.push(rule);
   if (settings.receiptFooter) lines.push(...center(settings.receiptFooter, w));
   return lines.map((line) => line.trimEnd());
