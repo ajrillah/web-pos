@@ -203,17 +203,24 @@ const builders: { [K in ReportType]: Builder<never> } = {
   }) as Builder<never>,
   cash: ((r: CashReport) => {
     const t = r.totals;
-    // Transfers only ever come from sales, so the section leaves out the payment columns.
+    // Transfers come from sales and kasbon payments (MS6); supplier debts stay cash or QRIS.
     const transferSection = (report: CashReport): Section => ({
       title: 'Transfer bank per hari',
-      columns: [text('Tanggal', 1.6), money('Penjualan'), money('Pembatalan'), money('Bersih')],
+      columns: [
+        text('Tanggal', 1.6),
+        money('Penjualan'),
+        money('Bayar kasbon'),
+        money('Pembatalan'),
+        money('Bersih'),
+      ],
       rows: report.days.map((d) => [
         dayLabel(d.day),
         d.salesTransfer,
+        d.kasbonTransfer,
         d.voidTransfer,
         d.netTransfer,
       ]),
-      footer: ['Total', t.salesTransfer, t.voidTransfer, t.netTransfer],
+      footer: ['Total', t.salesTransfer, t.kasbonTransfer, t.voidTransfer, t.netTransfer],
     });
     const cols = (kind: 'Cash' | 'Qris'): Section => ({
       title: kind === 'Cash' ? 'Arus kas tunai per hari' : 'QRIS per hari',

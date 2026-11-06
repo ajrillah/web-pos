@@ -206,10 +206,12 @@ export const cashDaySchema = z.object({
   /** Cash received minus change, for sales of this day. */
   salesCash: int,
   salesQris: int,
-  /** Bank transfers for sales; kasbon and supplier payments are cash or QRIS only. */
+  /** Bank transfers for sales. Supplier payments are cash or QRIS only. */
   salesTransfer: int,
   kasbonCash: int,
   kasbonQris: int,
+  /** Kasbon payments can also combine transfer (MS6). */
+  kasbonTransfer: int,
   /** Paid to suppliers (positive = money out). */
   supplierCash: int,
   supplierQris: int,
@@ -220,7 +222,7 @@ export const cashDaySchema = z.object({
   /** salesCash + kasbonCash - supplierCash + voidCash. */
   netCash: int,
   netQris: int,
-  /** salesTransfer + voidTransfer. */
+  /** salesTransfer + kasbonTransfer + voidTransfer. */
   netTransfer: int,
 });
 export type CashDay = z.infer<typeof cashDaySchema>;

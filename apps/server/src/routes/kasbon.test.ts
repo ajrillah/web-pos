@@ -45,6 +45,9 @@ afterEach(async () => {
 const api = (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object, token = ownerToken) =>
   h.app.inject({ method, url, headers: withSession(token), ...(payload ? { payload } : {}) });
 
+/** `left`/`right` on one line, right-aligned to 37 columns (70 mm), like receipt-service's `columns`. */
+const col = (left: string, right: string, width = 37) => left + right.padStart(width - left.length);
+
 async function newCustomer(name = 'PAK BUDI', token = ownerToken): Promise<Customer> {
   const res = await api('POST', '/api/customers', { name, phone: '0812' }, token);
   if (res.statusCode !== 201) throw new Error(`customer failed: ${res.statusCode} ${res.body}`);
@@ -63,18 +66,17 @@ async function kasbonSale(customer: Customer | null, karung: number, cash: numbe
   });
 }
 
+/** Pays toward `customer`'s whole kasbon (MS6: no per-note picking). */
 async function pay(
   customer: Customer,
-  receivableIds: string[],
-  amount: number,
-  method: 'cash' | 'qris' = 'cash',
+  methods: { cash?: number; qris?: number; transfer?: number },
 ) {
   return api('POST', '/api/customer-payments', {
     id: crypto.randomUUID(),
     customerId: customer.id,
-    receivableIds,
-    method,
-    amount,
+    cash: methods.cash ?? 0,
+    qris: methods.qris ?? 0,
+    transfer: methods.transfer ?? 0,
   });
 }
 
@@ -165,12 +167,30 @@ describe('kasbon sales', () => {
     const customer = await newCustomer();
     const sale = (await kasbonSale(customer, 1, 20000)).json().sale as Sale;
     const lines = receiptLines(sale, getSettings(h.handle.db), {});
-    expect(lines).toContain('Pelanggan                    PAK BUDI');
-    expect(lines).toContain('Kasbon                         50.000');
-    expect(lines).toContain('Kasbon Sebelumnya                Rp 0');
-    expect(lines).toContain('Kasbon Transaksi Ini        Rp 50.000');
-    expect(lines).toContain('Total Kasbon                Rp 50.000');
+    expect(lines).toContain(col('Pelanggan', 'PAK BUDI'));
+    expect(lines).toContain(col('Kasbon', '50.000'));
+    expect(lines).toContain(col('Kasbon Sebelumnya', 'Rp 0'));
+    expect(lines).toContain(col('Total Kasbon', 'Rp 50.000'));
+    // Fully a kasbon sale: no "Kembali" line (MS6: Kasbon info prints either way; Kembali does not
+    // when there is a shortfall).
     expect(lines.some((l) => l.startsWith('Kembali'))).toBe(false);
+  });
+
+  it('always prints kasbon info, even 0 for a paid-in-full UMUM sale (MS6)', async () => {
+    const res = await api('POST', '/api/sales', {
+      id: crypto.randomUUID(),
+      lines: [{ productId: beras.id, unitId: beras.units[0]?.id, qtyBase: 1 }],
+      cash: 70000,
+      qris: 0,
+      expectedTotal: 70000,
+    });
+    const lines = receiptLines(res.json().sale as Sale, getSettings(h.handle.db), {});
+    expect(lines).toContain(col('Kembali', '0'));
+    expect(lines).toContain(col('Kasbon', '0'));
+    expect(lines).toContain(col('Kasbon Sebelumnya', 'Rp 0'));
+    expect(lines).toContain(col('Total Kasbon', 'Rp 0'));
+    expect(lines.some((l) => l.includes('Subtotal'))).toBe(false);
+    expect(lines.some((l) => l.includes('Kasbon Transaksi Ini'))).toBe(false);
   });
 });
 
@@ -191,18 +211,14 @@ describe('customer payments', () => {
     }
   });
 
-  it('fills the oldest ticked receivable first; cash change is returned', async () => {
-    const all = await openReceivables(customer); // 50.000, 30.000, 10.000
-    const res = await pay(
-      customer,
-      all.map((r) => r.id),
-      100000,
-    );
+  it('pays the whole kasbon, oldest first; cash change is returned', async () => {
+    // Open receivables: 50.000, 30.000, 10.000 (total 90.000).
+    const res = await pay(customer, { cash: 100000 });
     expect(res.statusCode).toBe(201);
     const payment = res.json().payment as CustomerPayment;
     expect(payment).toMatchObject({
       number: 'BYR-20261022-0001',
-      method: 'cash',
+      payments: [{ method: 'cash', amount: 100000 }],
       amount: 90000,
       amountReceived: 100000,
       changeAmount: 10000,
@@ -217,53 +233,69 @@ describe('customer payments', () => {
     expect(await balanceOf(customer)).toBe(0);
   });
 
-  it('applies a partial amount to the oldest ticked receivables only', async () => {
-    const [oldest, middle, newest] = await openReceivables(customer);
-    const res = await pay(customer, [newest?.id ?? '', middle?.id ?? ''], 35000);
+  it('combines cash, transfer, and QRIS in one payment', async () => {
+    const res = await pay(customer, { cash: 30000, transfer: 20000, qris: 10000 });
+    const payment = res.json().payment as CustomerPayment;
+    expect(payment).toMatchObject({
+      payments: [
+        { method: 'cash', amount: 30000 },
+        { method: 'qris', amount: 10000 },
+        { method: 'transfer', amount: 20000 },
+      ],
+      amount: 60000,
+      amountReceived: 60000,
+      changeAmount: 0,
+      balanceAfter: 30000,
+    });
+  });
+
+  it('applies a partial amount to the oldest receivables first', async () => {
+    const res = await pay(customer, { cash: 35000 });
     expect(res.json().payment).toMatchObject({
       amount: 35000,
       changeAmount: 0,
       balanceAfter: 55000,
-      allocations: [
-        { saleNumber: sales[1]?.number, amount: 30000, remainingAfter: 0 },
-        { saleNumber: sales[2]?.number, amount: 5000, remainingAfter: 5000 },
-      ],
+      allocations: [{ saleNumber: sales[0]?.number, amount: 35000, remainingAfter: 15000 }],
     });
-    expect((await openReceivables(customer)).map((r) => [r.id, r.remaining])).toEqual([
-      [oldest?.id, 50000],
-      [newest?.id, 5000],
+    expect((await openReceivables(customer)).map((r) => [r.saleNumber, r.remaining])).toEqual([
+      [sales[0]?.number, 15000],
+      [sales[1]?.number, 30000],
+      [sales[2]?.number, 10000],
     ]);
   });
 
-  it('accepts QRIS up to the ticked total and refuses more', async () => {
-    const [oldest] = await openReceivables(customer);
-    const over = await pay(customer, [oldest?.id ?? ''], 50001, 'qris');
+  it('accepts QRIS and transfer up to the kasbon total and refuses more', async () => {
+    const over = await pay(customer, { qris: 90001 });
     expect(over.json().error.code).toBe('QRIS_EXCEEDS_KASBON');
-    const ok = await pay(customer, [oldest?.id ?? ''], 50000, 'qris');
-    expect(ok.json().payment).toMatchObject({ method: 'qris', amount: 50000, changeAmount: 0 });
+    const overTransfer = await pay(customer, { transfer: 90001 });
+    expect(overTransfer.json().error.code).toBe('TRANSFER_EXCEEDS_KASBON');
+    const overBoth = await pay(customer, { qris: 50000, transfer: 50000 });
+    expect(overBoth.json().error.code).toBe('NON_CASH_EXCEEDS_KASBON');
+    const ok = await pay(customer, { qris: 90000 });
+    expect(ok.json().payment).toMatchObject({
+      payments: [{ method: 'qris', amount: 90000 }],
+      amount: 90000,
+      changeAmount: 0,
+    });
   });
 
-  it('refuses paid receivables and receivables of another customer', async () => {
-    const [oldest] = await openReceivables(customer);
-    await pay(customer, [oldest?.id ?? ''], 50000);
-    expect((await pay(customer, [oldest?.id ?? ''], 1000)).json().error.code).toBe(
-      'INVALID_RECEIVABLES',
-    );
+  it('refuses paying a customer with no open kasbon', async () => {
     const other = await newCustomer('BU TINI');
-    const [middle] = await openReceivables(customer);
-    expect((await pay(other, [middle?.id ?? ''], 1000)).json().error.code).toBe(
-      'INVALID_RECEIVABLES',
-    );
+    expect((await pay(other, { cash: 1000 })).json().error.code).toBe('NO_OPEN_KASBON');
+  });
+
+  it('refuses an empty payment', async () => {
+    const res = await pay(customer, {});
+    expect(res.statusCode).toBe(400);
   });
 
   it('rejects a second request with the same id', async () => {
-    const [oldest] = await openReceivables(customer);
     const payload = {
       id: crypto.randomUUID(),
       customerId: customer.id,
-      receivableIds: [oldest?.id],
-      method: 'cash',
-      amount: 1000,
+      cash: 1000,
+      qris: 0,
+      transfer: 0,
     };
     expect((await api('POST', '/api/customer-payments', payload)).statusCode).toBe(201);
     const again = await api('POST', '/api/customer-payments', payload);
@@ -272,18 +304,16 @@ describe('customer payments', () => {
   });
 
   it('numbers payments per local day', async () => {
-    const [oldest] = await openReceivables(customer);
     const numbers = [];
-    numbers.push((await pay(customer, [oldest?.id ?? ''], 1000)).json().payment.number);
+    numbers.push((await pay(customer, { cash: 1000 })).json().payment.number);
     h.clock.now = new Date('2026-10-22T17:30:00.000Z');
-    numbers.push((await pay(customer, [oldest?.id ?? ''], 1000)).json().payment.number);
+    numbers.push((await pay(customer, { cash: 1000 })).json().payment.number);
     expect(numbers).toEqual(['BYR-20261022-0001', 'BYR-20261023-0001']);
   });
 
   it('shows the ledger with a running balance', async () => {
-    const [oldest] = await openReceivables(customer);
     h.clock.advance(60_000);
-    await pay(customer, [oldest?.id ?? ''], 20000);
+    await pay(customer, { cash: 20000 });
     const ledger = (await api('GET', `/api/customers/${customer.id}/ledger`)).json();
     expect(
       ledger.entries.map((e: { kind: string; change: number; balance: number }) => [
@@ -301,25 +331,20 @@ describe('customer payments', () => {
   });
 
   it('prints and saves a payment receipt; later ones are copies', async () => {
-    const all = await openReceivables(customer);
-    const payment = (await pay(customer, all.map((r) => r.id).slice(0, 2), 60000)).json()
-      .payment as CustomerPayment;
+    const payment = (await pay(customer, { cash: 60000 })).json().payment as CustomerPayment;
     const lines = paymentReceiptLines(payment, getSettings(h.handle.db));
     expect(lines).toEqual(
       expect.arrayContaining([
-        '         BUKTI BAYAR KASBON',
-        'No                  BYR-20261022-0001',
-        'Pelanggan                    PAK BUDI',
-        `${sales[0]?.number}              50.000`,
-        '  sisa                              0',
-        `${sales[1]?.number}              10.000`,
-        '  sisa                         20.000',
-        'DIBAYAR                     Rp 60.000',
-        'Tunai                          60.000',
-        'Kembali                             0',
-        'Sisa kasbon                 Rp 30.000',
+        col('Pelanggan', 'PAK BUDI'),
+        col('Tunai', '60.000'),
+        col('Kasbon Sebelumnya', 'Rp 90.000'),
+        col('Jumlah Bayar', 'Rp 60.000'),
+        col('Sisa Kasbon', 'Rp 30.000'),
       ]),
     );
+    expect(lines.some((l) => l.includes('BUKTI BAYAR KASBON'))).toBe(false);
+    expect(lines.some((l) => l.startsWith('No '))).toBe(false);
+    expect(lines.some((l) => l.includes(sales[0]?.number ?? ''))).toBe(false);
     const saved = await api('POST', `/api/customer-payments/${payment.id}/receipt`);
     expect(saved.json()).toMatchObject({ fileName: 'BYR-221026-0001-PAKBUDI.pdf' });
     const copy = await api('GET', `/api/customer-payments/${payment.id}/receipt.pdf`);
@@ -349,16 +374,16 @@ describe('Done when: balances always reconcile', () => {
       } else {
         const open = await openReceivables(customer);
         if (open.length === 0) continue;
-        const ticked = open.filter((_, i) => i === 0 || rand(2) === 1);
-        const total = ticked.reduce((s, r) => s + r.remaining, 0);
-        const method = rand(2) === 0 ? 'cash' : 'qris';
-        const amount = method === 'qris' ? 1 + rand(total) : 1 + rand(total + 50000);
-        const res = await pay(
-          customer,
-          ticked.map((r) => r.id),
-          amount,
-          method,
-        );
+        const total = open.reduce((s, r) => s + r.remaining, 0);
+        const methodIndex = rand(3);
+        const amount = methodIndex === 0 ? 1 + rand(total + 50000) : 1 + rand(total);
+        const body =
+          methodIndex === 0
+            ? { cash: amount }
+            : methodIndex === 1
+              ? { qris: amount }
+              : { transfer: amount };
+        const res = await pay(customer, body);
         expect(res.statusCode).toBe(201);
       }
 
@@ -379,7 +404,10 @@ describe('Done when: balances always reconcile', () => {
           `select p.number from customer_payments p
            where p.amount != (select sum(amount) from payment_allocations a where a.payment_id = p.id)
               or p.change_amount != p.amount_received - p.amount
-              or (p.method = 'qris' and p.change_amount != 0)`,
+              or p.amount_received != (select coalesce(sum(amount), 0) from customer_payment_methods m where m.payment_id = p.id)
+              or (p.change_amount > 0 and not exists (
+                   select 1 from customer_payment_methods m where m.payment_id = p.id and m.method = 'cash'
+                 ))`,
         )
         .all();
       expect(badPayments).toEqual([]);

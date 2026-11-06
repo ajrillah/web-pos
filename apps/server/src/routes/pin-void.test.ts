@@ -413,16 +413,13 @@ describe('sale void', () => {
 
   it('is refused while its kasbon has active payments, then allowed after voiding them', async () => {
     const sale = await sell(1, 20000, customer);
-    const [receivable] = (
-      await api('GET', `/api/receivables?customerId=${customer.id}`, ownerToken)
-    ).json().receivables;
     const payment = (
       await api('POST', '/api/customer-payments', cashierToken, {
         id: crypto.randomUUID(),
         customerId: customer.id,
-        receivableIds: [receivable.id],
-        method: 'cash',
-        amount: 10000,
+        cash: 10000,
+        qris: 0,
+        transfer: 0,
       })
     ).json().payment as CustomerPayment;
     const refused = await voidSale(sale);
@@ -475,16 +472,13 @@ describe('customer payment void', () => {
       .customer as Customer;
     await sell(1, 20000, customer); // kasbon 50.000
     await sell(1, 60000, customer); // kasbon 10.000
-    const receivables = (
-      await api('GET', `/api/receivables?customerId=${customer.id}`, ownerToken)
-    ).json().receivables;
     const payment = (
       await api('POST', '/api/customer-payments', cashierToken, {
         id: crypto.randomUUID(),
         customerId: customer.id,
-        receivableIds: receivables.map((r: { id: string }) => r.id),
-        method: 'cash',
-        amount: 55000,
+        cash: 55000,
+        qris: 0,
+        transfer: 0,
       })
     ).json().payment as CustomerPayment;
     const balance = async () =>

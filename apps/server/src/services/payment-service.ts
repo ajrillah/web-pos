@@ -10,8 +10,10 @@ import {
   findPaymentById,
   insertAllocations,
   insertPayment,
+  insertPaymentMethods,
   lastPaymentNumber,
   listAllocations,
+  listPaymentMethods,
   paymentIdExists,
   updatePayment,
 } from '../repositories/customer-payments-repository';
@@ -32,7 +34,9 @@ export function loadPayment(db: Executor, id: string): CustomerPayment {
     number: row.number,
     customerId: row.customerId,
     customerName: row.customerName,
-    method: row.method,
+    payments: listPaymentMethods(db, [id])
+      .sort((a, b) => a.method.localeCompare(b.method))
+      .map((p) => ({ method: p.method, amount: p.amount })),
     amount: row.amount,
     amountReceived: row.amountReceived,
     changeAmount: row.changeAmount,
@@ -55,10 +59,11 @@ export function getPayment(ctx: ServiceContext, id: string): CustomerPayment {
 }
 
 /**
- * Records a customer payment against ticked receivables in one transaction: the payment,
- * its allocations (oldest receivable first), and each receivable's remaining and status.
- * Cash: the applied amount is min(received, ticked total) and the rest is change.
- * QRIS: the amount must not exceed the ticked total.
+ * Records a payment toward a customer's whole kasbon in one transaction (MS6): no per-receivable
+ * picking, the payment, its per-method breakdown, its allocations (every open receivable, oldest
+ * first), and each receivable's remaining and status. Cash, QRIS, and transfer may be combined,
+ * the same as a sale payment: QRIS and transfer may not exceed the total kasbon, alone or
+ * together, and any amount paid above it is change, which can only come from cash.
  */
 export function createCustomerPayment(
   ctx: ServiceContext,
@@ -73,34 +78,52 @@ export function createCustomerPayment(
     if (!customer) {
       throw appErrors.customerNotFound();
     }
-    const ids = [...new Set(input.receivableIds)];
-    const ticked = listReceivables(tx, { customerId: customer.id, openOnly: true, ids });
-    if (ticked.length !== ids.length) {
-      throw appErrors.invalidReceivables();
+    const open = listReceivables(tx, { customerId: customer.id, openOnly: true });
+    const totalKasbon = customer.balance;
+    if (totalKasbon <= 0) {
+      throw appErrors.noOpenKasbon();
     }
-    const tickedTotal = ticked.reduce((sum, r) => sum + r.remaining, 0);
-    if (input.method === 'qris' && input.amount > tickedTotal) {
+    const transfer = input.transfer ?? 0;
+    if (input.qris > totalKasbon) {
       throw appErrors.qrisExceedsKasbon();
     }
-    const applied = Math.min(input.amount, tickedTotal);
-    const allocations = allocateOldestFirst(ticked, applied);
+    if (transfer > totalKasbon) {
+      throw appErrors.transferExceedsKasbon();
+    }
+    // Change always comes out of the cash, so the non-cash methods together stay within the debt.
+    if (input.qris + transfer > totalKasbon) {
+      throw appErrors.nonCashExceedsKasbon();
+    }
+    const paidTotal = input.cash + input.qris + transfer;
+    const applied = Math.min(paidTotal, totalKasbon);
+    const allocations = allocateOldestFirst(open, applied);
 
     const now = ctx.now().toISOString();
     insertPayment(tx, {
       id: input.id,
       number: nextDocNumber('BYR', ctx.now(), (prefix) => lastPaymentNumber(tx, prefix)),
       customerId: customer.id,
-      method: input.method,
       amount: applied,
-      amountReceived: input.amount,
-      changeAmount: input.amount - applied,
+      amountReceived: paidTotal,
+      changeAmount: paidTotal - applied,
       balanceAfter: customer.balance - applied,
       userId: actor.id,
       status: 'active',
       createdAt: now,
       updatedAt: now,
     });
-    const byId = new Map(ticked.map((r) => [r.id, r]));
+    insertPaymentMethods(tx, [
+      ...(input.cash > 0
+        ? [{ paymentId: input.id, method: 'cash' as const, amount: input.cash }]
+        : []),
+      ...(input.qris > 0
+        ? [{ paymentId: input.id, method: 'qris' as const, amount: input.qris }]
+        : []),
+      ...(transfer > 0
+        ? [{ paymentId: input.id, method: 'transfer' as const, amount: transfer }]
+        : []),
+    ]);
+    const byId = new Map(open.map((r) => [r.id, r]));
     insertAllocations(
       tx,
       allocations.map((a) => {

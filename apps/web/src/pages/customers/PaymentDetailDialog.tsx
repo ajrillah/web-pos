@@ -91,13 +91,15 @@ export function PaymentDetailDialog({
                 <dt>Dibayar</dt>
                 <dd>{formatRupiah(payment.amount)}</dd>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">
-                  {payment.method === 'cash' ? 'Tunai' : 'QRIS'}
-                </dt>
-                <dd>{formatRupiah(payment.amountReceived)}</dd>
-              </div>
-              {payment.method === 'cash' && (
+              {payment.payments.map((p) => (
+                <div key={p.method} className="flex justify-between">
+                  <dt className="text-muted-foreground">
+                    {p.method === 'cash' ? 'Tunai' : p.method === 'qris' ? 'QRIS' : 'Transfer'}
+                  </dt>
+                  <dd>{formatRupiah(p.amount)}</dd>
+                </div>
+              ))}
+              {payment.changeAmount > 0 && (
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">Kembalian</dt>
                   <dd>{formatRupiah(payment.changeAmount)}</dd>

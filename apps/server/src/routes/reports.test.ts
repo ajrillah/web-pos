@@ -90,14 +90,12 @@ async function sell(
 }
 
 async function payKasbon(amount: number, method: 'cash' | 'qris') {
-  const receivables = (await api('GET', `/api/receivables?customerId=${ani.id}`)).json()
-    .receivables;
   const res = await api('POST', '/api/customer-payments', {
     id: crypto.randomUUID(),
     customerId: ani.id,
-    receivableIds: receivables.map((r: { id: string }) => r.id),
-    method,
-    amount,
+    cash: method === 'cash' ? amount : 0,
+    qris: method === 'qris' ? amount : 0,
+    transfer: 0,
   });
   if (res.statusCode !== 201) throw new Error(`payment failed: ${res.statusCode} ${res.body}`);
   return res.json().payment as { id: string };
@@ -357,6 +355,7 @@ describe('Done when: totals match raw data on a seeded dataset', () => {
         salesTransfer: 0,
         kasbonCash: 0,
         kasbonQris: 5000,
+        kasbonTransfer: 0,
         supplierCash: 20000,
         supplierQris: 0,
         voidCash: 0,
@@ -373,6 +372,7 @@ describe('Done when: totals match raw data on a seeded dataset', () => {
         salesTransfer: 0,
         kasbonCash: 13000,
         kasbonQris: 0,
+        kasbonTransfer: 0,
         supplierCash: 0,
         supplierQris: 30000,
         voidCash: 2500,
@@ -390,7 +390,10 @@ describe('Done when: totals match raw data on a seeded dataset', () => {
           (select coalesce(sum(p.amount), 0) from sale_payments p join sales s on s.id = p.sale_id
             where s.status = 'completed' and p.method = 'cash' and s.completed_at < ?)
           - (select coalesce(sum(change_amount), 0) from sales where status = 'completed' and completed_at < ?)
-          + (select coalesce(sum(amount), 0) from customer_payments where status = 'active' and method = 'cash')
+          + (select coalesce(sum(m.amount), 0) from customer_payment_methods m
+              join customer_payments p on p.id = m.payment_id
+              where p.status = 'active' and m.method = 'cash')
+          - (select coalesce(sum(change_amount), 0) from customer_payments where status = 'active')
           - (select coalesce(sum(amount), 0) from supplier_payments where status = 'active' and method = 'cash')
           as net_cash`,
       )

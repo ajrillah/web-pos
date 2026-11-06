@@ -153,20 +153,39 @@ export function salesMoney(db: Executor, { from, to }: Range) {
         or (s.voided_at >= ${from} and s.voided_at < ${to}))`);
 }
 
-/** Customer or supplier payments made or voided in the range. */
+/**
+ * Customer or supplier payments made or voided in the range, with their per-method amounts.
+ * A customer payment can combine cash, QRIS, and transfer (MS6); a supplier payment is still
+ * exactly one of cash or QRIS, so its own amount lands in one column and `transfer` is 0.
+ */
 export function paymentsMoney(db: Executor, table: 'customer' | 'supplier', { from, to }: Range) {
-  const name = sql.raw(table === 'customer' ? 'customer_payments' : 'supplier_payments');
-  return db.all<{
-    method: 'cash' | 'qris';
-    amount: number;
+  type Row = {
+    cash: number;
+    qris: number;
+    transfer: number;
     status: 'active' | 'voided';
     created_at: string;
     voided_at: string | null;
-  }>(sql`
-    select method, amount, status, created_at, voided_at
-    from ${name}
-    where (created_at >= ${from} and created_at < ${to})
-      or (voided_at >= ${from} and voided_at < ${to})`);
+  };
+  if (table === 'supplier') {
+    return db.all<Row>(sql`
+      select status, created_at, voided_at,
+        case when method = 'cash' then amount else 0 end as cash,
+        case when method = 'qris' then amount else 0 end as qris,
+        0 as transfer
+      from supplier_payments
+      where (created_at >= ${from} and created_at < ${to})
+        or (voided_at >= ${from} and voided_at < ${to})`);
+  }
+  return db.all<Row>(sql`
+    select p.status, p.created_at, p.voided_at,
+      -- Change always comes out of the cash, same as a sale payment.
+      coalesce((select sum(m.amount) from customer_payment_methods m where m.payment_id = p.id and m.method = 'cash'), 0) - p.change_amount as cash,
+      coalesce((select sum(m.amount) from customer_payment_methods m where m.payment_id = p.id and m.method = 'qris'), 0) as qris,
+      coalesce((select sum(m.amount) from customer_payment_methods m where m.payment_id = p.id and m.method = 'transfer'), 0) as transfer
+    from customer_payments p
+    where (p.created_at >= ${from} and p.created_at < ${to})
+      or (p.voided_at >= ${from} and p.voided_at < ${to})`);
 }
 
 /** Customers with open kasbon, largest balance first. */

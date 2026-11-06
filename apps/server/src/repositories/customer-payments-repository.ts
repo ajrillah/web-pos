@@ -1,6 +1,7 @@
 import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Executor } from '../db/client';
 import {
+  customerPaymentMethods,
   customerPayments,
   customers,
   paymentAllocations,
@@ -66,6 +67,24 @@ export function lastPaymentNumber(db: Executor, prefix: string): string | undefi
 
 export function insertPayment(db: Executor, row: NewPaymentRow): void {
   db.insert(customerPayments).values(row).run();
+}
+
+export type PaymentMethodRow = typeof customerPaymentMethods.$inferSelect;
+
+export function insertPaymentMethods(
+  db: Executor,
+  rows: { paymentId: string; method: 'cash' | 'qris' | 'transfer'; amount: number }[],
+): void {
+  if (rows.length > 0) db.insert(customerPaymentMethods).values(rows).run();
+}
+
+export function listPaymentMethods(db: Executor, paymentIds: string[]): PaymentMethodRow[] {
+  if (paymentIds.length === 0) return [];
+  return db
+    .select()
+    .from(customerPaymentMethods)
+    .where(inArray(customerPaymentMethods.paymentId, paymentIds))
+    .all();
 }
 
 export function updatePayment(

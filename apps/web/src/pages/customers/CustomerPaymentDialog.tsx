@@ -1,16 +1,10 @@
-import {
-  allocateOldestFirst,
-  type Customer,
-  type CustomerPayment,
-  type DebtPaymentMethod,
-  formatRupiah,
-  type Receivable,
-} from '@toko-podomoro/shared';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type Customer, type CustomerPayment, formatRupiah } from '@toko-podomoro/shared';
+import { Banknote, CreditCard, Landmark } from 'lucide-react';
+import { type FormEvent, type KeyboardEvent, useEffect, useState } from 'react';
 import { ApiRequestError, errorMessage } from '../../api/client';
 import { api } from '../../api/endpoints';
+import { AmountField } from '../../components/AmountField';
 import { ErrorAlert } from '../../components/forms';
-import { NumberInput } from '../../components/NumberInput';
 import { Button } from '../../components/ui/button';
 import {
   Dialog,
@@ -20,17 +14,12 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import { Kbd } from '../../components/ui/kbd';
-import { Label } from '../../components/ui/label';
-import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
-import { cn } from '../../lib/utils';
 import { CustomerPicker } from './CustomerPicker';
 
-const date = (iso: string) =>
-  new Date(iso).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-
 /**
- * Bayar Kasbon: tick receivables (oldest pre-ticked), pay cash or QRIS; the amount fills the
- * oldest ticked first. Cash returns change; QRIS may not exceed the ticked total.
+ * Bayar Kasbon (MS6): no per-note picking, the payment always goes toward the customer's whole
+ * kasbon total, oldest receivable first. Tunai, transfer, and QRIS can combine like a sale
+ * payment; cash above the total is change, and QRIS/transfer may not exceed it.
  */
 export function CustomerPaymentDialog({
   open,
@@ -46,10 +35,9 @@ export function CustomerPaymentDialog({
   onClosed?: () => void;
 }) {
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const [receivables, setReceivables] = useState<Receivable[] | null>(null);
-  const [ticked, setTicked] = useState<Set<string>>(new Set());
-  const [method, setMethod] = useState<DebtPaymentMethod>('cash');
-  const [amount, setAmount] = useState<number | null>(null);
+  const [cash, setCash] = useState<number | null>(null);
+  const [transfer, setTransfer] = useState<number | null>(null);
+  const [qris, setQris] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // One id per dialog: a retry after a lost response cannot record the payment twice.
@@ -58,50 +46,60 @@ export function CustomerPaymentDialog({
   useEffect(() => {
     if (open) {
       setCustomer(preselected ?? null);
-      setMethod('cash');
-      setAmount(null);
+      setCash(null);
+      setTransfer(null);
+      setQris(null);
       setError(null);
       setPaymentId(crypto.randomUUID());
     }
   }, [open, preselected]);
 
+  // Refresh the balance when the dialog opens with a preselected customer (CustomersPage,
+  // LedgerPage): it may have been fetched a while ago. CustomerPicker's own result is fresh.
   useEffect(() => {
-    setReceivables(null);
-    if (!customer) return;
-    api
-      .listReceivables({ customerId: customer.id })
-      .then((r) => {
-        setReceivables(r.receivables);
-        // Oldest receivable pre-ticked.
-        setTicked(new Set(r.receivables.slice(0, 1).map((x) => x.id)));
-      })
-      .catch((err: unknown) => setError(errorMessage(err)));
-  }, [customer]);
+    if (open && preselected) {
+      api
+        .getCustomer(preselected.id)
+        .then((r) => setCustomer(r.customer))
+        .catch((err: unknown) => setError(errorMessage(err)));
+    }
+  }, [open, preselected]);
 
-  const tickedList = (receivables ?? []).filter((r) => ticked.has(r.id));
-  const tickedTotal = tickedList.reduce((sum, r) => sum + r.remaining, 0);
-  const applied = Math.min(amount ?? 0, tickedTotal);
-  const preview = new Map(
-    allocateOldestFirst(tickedList, applied).map((a) => [a.receivableId, a.amount]),
-  );
-  const change = method === 'cash' ? Math.max(0, (amount ?? 0) - tickedTotal) : 0;
-  const qrisTooHigh = method === 'qris' && (amount ?? 0) > tickedTotal;
-  const canPay = customer !== null && tickedList.length > 0 && (amount ?? 0) > 0 && !qrisTooHigh;
+  const total = customer?.balance ?? 0;
+  const cashAmt = cash ?? 0;
+  const transferAmt = transfer ?? 0;
+  const qrisAmt = qris ?? 0;
+  const paid = cashAmt + transferAmt + qrisAmt;
+  const change = Math.max(0, paid - total);
+  const applied = Math.min(paid, total);
+  const nonCashTooHigh = qrisAmt > total || transferAmt > total || qrisAmt + transferAmt > total;
+  const canPay = customer !== null && total > 0 && paid > 0 && !nonCashTooHigh;
 
-  function toggle(id: string) {
-    const next = new Set(ticked);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setTicked(next);
+  /** Amount still needed to reach the total, ignoring what is already entered in `field`. */
+  function remainingFor(field: 'cash' | 'transfer' | 'qris'): number {
+    const others =
+      (field === 'cash' ? 0 : cashAmt) +
+      (field === 'transfer' ? 0 : transferAmt) +
+      (field === 'qris' ? 0 : qrisAmt);
+    return Math.max(0, total - others);
   }
 
-  async function pay(e: FormEvent) {
-    e.preventDefault();
+  function onAmountFieldKey(e: KeyboardEvent) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void pay();
+    }
+  }
+
+  async function pay(e?: FormEvent) {
+    e?.preventDefault();
     if (!customer || !canPay) {
       setError(
-        qrisTooHigh
-          ? 'QRIS tidak boleh melebihi total kasbon yang dipilih.'
-          : 'Pilih kasbon dan isi jumlah bayar.',
+        nonCashTooHigh
+          ? 'QRIS dan transfer tidak boleh melebihi total kasbon.'
+          : total <= 0
+            ? 'Pelanggan ini tidak punya kasbon.'
+            : 'Isi jumlah bayar.',
       );
       return;
     }
@@ -111,9 +109,9 @@ export function CustomerPaymentDialog({
       const { payment } = await api.createCustomerPayment({
         id: paymentId,
         customerId: customer.id,
-        receivableIds: tickedList.map((r) => r.id),
-        method,
-        amount: amount ?? 0,
+        cash: cashAmt,
+        qris: qrisAmt,
+        transfer: transferAmt,
       });
       onPaid(payment);
     } catch (err) {
@@ -130,7 +128,7 @@ export function CustomerPaymentDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
-        className="max-w-2xl"
+        className="max-w-xl"
         onCloseAutoFocus={(e) => {
           if (onClosed) {
             e.preventDefault();
@@ -141,9 +139,7 @@ export function CustomerPaymentDialog({
         <DialogHeader>
           <DialogTitle>Bayar kasbon</DialogTitle>
           <DialogDescription>
-            {customer
-              ? `${customer.name} · kasbon ${formatRupiah(customer.balance)}`
-              : 'Pilih pelanggan.'}
+            {customer ? 'Isi tunai, transfer, dan/atau QRIS.' : 'Pilih pelanggan.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -151,81 +147,54 @@ export function CustomerPaymentDialog({
           <CustomerPicker onPick={setCustomer} autoFocus />
         ) : (
           <form onSubmit={pay} className="space-y-4" noValidate>
-            <div className="max-h-[30vh] space-y-1 overflow-y-auto">
-              {receivables?.length === 0 && (
-                <p className="py-4 text-center text-muted-foreground">Tidak ada kasbon terbuka.</p>
-              )}
-              {receivables?.map((r) => (
-                <label
-                  key={r.id}
-                  data-receivable={r.saleNumber}
-                  className={cn(
-                    'flex cursor-pointer items-center gap-3 rounded-row px-3 py-2',
-                    ticked.has(r.id) ? 'bg-selected' : 'hover:bg-muted',
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    checked={ticked.has(r.id)}
-                    onChange={() => toggle(r.id)}
-                    className="size-5 accent-primary"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-mono text-[15px]">{r.saleNumber}</span>
-                    <span className="block text-sm text-muted-foreground">{date(r.createdAt)}</span>
-                  </span>
-                  <span className="text-right tabular-nums">
-                    <span className="block font-semibold">{formatRupiah(r.remaining)}</span>
-                    {preview.get(r.id) !== undefined && (
-                      <span className="block text-sm text-muted-foreground">
-                        dibayar {formatRupiah(preview.get(r.id) ?? 0)}
-                      </span>
-                    )}
-                  </span>
-                </label>
-              ))}
-            </div>
-
-            <div className="flex items-baseline justify-between border-t border-border pt-3">
-              <span className="label-caps">Kasbon dipilih</span>
-              <span className="text-2xl font-bold text-warning-foreground tabular-nums">
-                {formatRupiah(tickedTotal)}
+            <div className="flex items-center justify-between rounded-[20px] bg-selected px-5 py-4">
+              <span className="font-semibold" data-testid="kasbon-pay-customer">
+                {customer.name}
+              </span>
+              <span className="text-right">
+                <span className="label-caps block">Total kasbon</span>
+                <span className="text-2xl font-bold text-warning-foreground tabular-nums">
+                  {formatRupiah(total)}
+                </span>
               </span>
             </div>
 
-            <div className="grid grid-cols-[auto_1fr] items-end gap-4">
-              <Tabs value={method} onValueChange={(v) => setMethod(v as DebtPaymentMethod)}>
-                <TabsList aria-label="Metode">
-                  <TabsTrigger value="cash">Tunai</TabsTrigger>
-                  <TabsTrigger value="qris">QRIS</TabsTrigger>
-                </TabsList>
-              </Tabs>
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="kasbon-amount">
-                    {method === 'cash' ? 'Uang diterima' : 'Jumlah QRIS'}
-                  </Label>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="h-auto p-0"
-                    onClick={() => setAmount(tickedTotal)}
-                  >
-                    Lunasi yang dipilih
-                  </Button>
-                </div>
-                <NumberInput
-                  id="kasbon-amount"
-                  value={amount}
-                  onValueChange={setAmount}
-                  prefix="Rp"
-                  autoFocus
-                  className="[&_input]:h-14 [&_input]:text-2xl"
-                />
-              </div>
-            </div>
+            <AmountField
+              id="kasbon-cash"
+              icon={Banknote}
+              label="Tunai"
+              value={cash}
+              onValueChange={setCash}
+              onKeyDown={onAmountFieldKey}
+              quick={[{ label: 'Lunas', value: remainingFor('cash') }]}
+              autoFocus
+            />
+            <AmountField
+              id="kasbon-transfer"
+              icon={Landmark}
+              label="Transfer bank"
+              value={transfer}
+              onValueChange={setTransfer}
+              onKeyDown={onAmountFieldKey}
+              quick={[{ label: 'Lunas', value: remainingFor('transfer') }]}
+            />
+            <AmountField
+              id="kasbon-qris"
+              icon={CreditCard}
+              label="QRIS"
+              value={qris}
+              onValueChange={setQris}
+              onKeyDown={onAmountFieldKey}
+              quick={[{ label: 'Lunas', value: remainingFor('qris') }]}
+            />
 
-            {method === 'cash' && change > 0 && (
+            <div className="flex items-baseline justify-between border-t border-border pt-4">
+              <span className="label-caps">Sisa kasbon setelah bayar</span>
+              <span className="text-2xl font-bold tabular-nums">
+                {formatRupiah(Math.max(0, total - applied))}
+              </span>
+            </div>
+            {change > 0 && (
               <div className="flex items-baseline justify-between">
                 <span className="label-caps">Kembalian</span>
                 <span className="text-2xl font-bold text-success tabular-nums">
@@ -237,11 +206,11 @@ export function CustomerPaymentDialog({
             <ErrorAlert message={error} />
             <div className="flex justify-end gap-3">
               {!preselected && (
-                <Button variant="ghost" onClick={() => setCustomer(null)}>
+                <Button variant="ghost" type="button" onClick={() => setCustomer(null)}>
                   Ganti pelanggan
                 </Button>
               )}
-              <Button variant="secondary" onClick={onClose}>
+              <Button variant="secondary" type="button" onClick={onClose}>
                 Batal <Kbd>Esc</Kbd>
               </Button>
               <Button type="submit" disabled={busy || !canPay} className="min-w-44">

@@ -141,17 +141,21 @@ export const appErrors = {
   duplicatePayment: () => new AppError(409, 'DUPLICATE_PAYMENT', 'Pembayaran ini sudah tersimpan.'),
   paymentNotFound: () =>
     new AppError(404, 'PAYMENT_NOT_FOUND', 'Pembayaran kasbon tidak ditemukan.'),
-  invalidReceivables: () =>
-    new AppError(
-      400,
-      'INVALID_RECEIVABLES',
-      'Kasbon yang dipilih tidak valid atau sudah lunas. Muat ulang daftar kasbon.',
-    ),
+  noOpenKasbon: () =>
+    new AppError(400, 'NO_OPEN_KASBON', 'Pelanggan ini tidak punya kasbon yang perlu dibayar.'),
   qrisExceedsKasbon: () =>
+    new AppError(400, 'QRIS_EXCEEDS_KASBON', 'Pembayaran QRIS tidak boleh melebihi total kasbon.'),
+  transferExceedsKasbon: () =>
     new AppError(
       400,
-      'QRIS_EXCEEDS_KASBON',
-      'Pembayaran QRIS tidak boleh melebihi total kasbon yang dipilih.',
+      'TRANSFER_EXCEEDS_KASBON',
+      'Pembayaran transfer tidak boleh melebihi total kasbon.',
+    ),
+  nonCashExceedsKasbon: () =>
+    new AppError(
+      400,
+      'NON_CASH_EXCEEDS_KASBON',
+      'QRIS dan transfer bersama tidak boleh melebihi total kasbon. Kembalian hanya dari tunai.',
     ),
   saleNotFound: () => new AppError(404, 'SALE_NOT_FOUND', 'Transaksi tidak ditemukan.'),
   heldSaleNotFound: () =>

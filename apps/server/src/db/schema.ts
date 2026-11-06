@@ -352,10 +352,9 @@ export const customerPayments = sqliteTable(
     customerId: text('customer_id')
       .notNull()
       .references(() => customers.id),
-    // Settling a debt moves cash or QRIS only (docs/design.md 6.7).
-    method: text('method', { enum: ['cash', 'qris'] }).notNull(),
     // Applied to receivables (sum of allocations).
     amount: integer('amount').notNull(),
+    // Sum of customer_payment_methods for this payment.
     amountReceived: integer('amount_received').notNull(),
     changeAmount: integer('change_amount').notNull(),
     // Customer's remaining kasbon right after the payment; printed on the receipt.
@@ -373,6 +372,21 @@ export const customerPayments = sqliteTable(
     updatedAt: updatedAt(),
   },
   (t) => [index('customer_payments_customer_idx').on(t.customerId, t.createdAt)],
+);
+
+/** Per-method breakdown of a customer payment (MS6), mirroring `sale_payments`. */
+export const customerPaymentMethods = sqliteTable(
+  'customer_payment_methods',
+  {
+    id: id(),
+    paymentId: text('payment_id')
+      .notNull()
+      .references(() => customerPayments.id),
+    method: text('method', { enum: ['cash', 'qris', 'transfer'] }).notNull(),
+    amount: integer('amount').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('customer_payment_methods_payment_id_idx').on(t.paymentId)],
 );
 
 export const paymentAllocations = sqliteTable(

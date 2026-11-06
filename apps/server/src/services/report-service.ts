@@ -240,6 +240,7 @@ const emptyCash = (): Omit<CashDay, 'day'> => ({
   salesTransfer: 0,
   kasbonCash: 0,
   kasbonQris: 0,
+  kasbonTransfer: 0,
   supplierCash: 0,
   supplierQris: 0,
   voidCash: 0,
@@ -282,19 +283,22 @@ export function cashReport(ctx: ServiceContext, query: ReportQuery<'cash'>): Cas
     ['supplier', -1],
   ] as const) {
     for (const p of paymentsMoney(ctx.db, kind, period)) {
+      const key = kind === 'customer' ? 'kasbon' : 'supplier';
       const paid = inRange(p.created_at, period) ? at(p.created_at) : undefined;
       if (paid) {
-        const key = kind === 'customer' ? 'kasbon' : 'supplier';
-        if (p.method === 'cash') paid[`${key}Cash`] += p.amount;
-        else paid[`${key}Qris`] += p.amount;
+        paid[`${key}Cash`] += p.cash;
+        paid[`${key}Qris`] += p.qris;
+        // Only a kasbon payment can include transfer (MS6); a supplier payment's is always 0.
+        if (kind === 'customer') paid.kasbonTransfer += p.transfer;
       }
       const reversed =
         p.status === 'voided' && inRange(p.voided_at, period)
           ? at(p.voided_at as string)
           : undefined;
       if (reversed) {
-        if (p.method === 'cash') reversed.voidCash -= sign * p.amount;
-        else reversed.voidQris -= sign * p.amount;
+        reversed.voidCash -= sign * p.cash;
+        reversed.voidQris -= sign * p.qris;
+        if (kind === 'customer') reversed.voidTransfer -= sign * p.transfer;
       }
     }
   }
@@ -302,7 +306,7 @@ export function cashReport(ctx: ServiceContext, query: ReportQuery<'cash'>): Cas
     ...d,
     netCash: d.salesCash + d.kasbonCash - d.supplierCash + d.voidCash,
     netQris: d.salesQris + d.kasbonQris - d.supplierQris + d.voidQris,
-    netTransfer: d.salesTransfer + d.voidTransfer,
+    netTransfer: d.salesTransfer + d.kasbonTransfer + d.voidTransfer,
   }));
   const totals = emptyCash();
   for (const row of rows) {

@@ -249,10 +249,11 @@ function cashColumns(kind: 'Cash' | 'Qris'): Column<CashDay>[] {
   ];
 }
 
-// Transfers only ever come from sales, so no kasbon or supplier columns.
+// Transfers come from sales and kasbon payments (MS6); supplier debts stay cash or QRIS.
 const transferColumns: Column<CashDay>[] = [
   { label: 'Tanggal', cell: (d) => dayLabel(d.day) },
   { label: 'Penjualan', numeric: true, cell: (d) => <Money value={d.salesTransfer} /> },
+  { label: 'Bayar kasbon', numeric: true, cell: (d) => <Money value={d.kasbonTransfer} /> },
   { label: 'Pembatalan', numeric: true, cell: (d) => <Money value={d.voidTransfer} /> },
   {
     label: 'Bersih',
@@ -318,6 +319,7 @@ export function CashView({ report }: { report: CashReport }) {
         footer={[
           'Total',
           <Money key="s" value={t.salesTransfer} />,
+          <Money key="k" value={t.kasbonTransfer} />,
           <Money key="v" value={t.voidTransfer} />,
           <Money key="n" value={t.netTransfer} />,
         ]}

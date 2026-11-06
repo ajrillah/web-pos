@@ -223,7 +223,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 ### 6.1.2 Nota and global revisions (MS3)
 - Receipt file name: saved/printed receipts use `JENIS-DDMMYY-NomorNota-NamaCustomer`, where `JENIS` is the document number's prefix (`TRX` for a sale, `BYR` for a kasbon payment) and `NomorNota` its daily sequence, e.g. `TRX-011026-0001-BIMA` and `BYR-011026-0001-BIMA`. Without the prefix a sale and a payment of the same day, number, and customer would overwrite each other. `UMUM` when the customer is NULL; the customer name is sanitized (only letters and digits kept).
 - No "SALINAN"/copy marking: receipts may be printed repeatedly without any copy indicator.
-- Kasbon summary on receipt: when the sale is kasbon, print `Kasbon Sebelumnya`, `Kasbon Transaksi Ini`, and `Total Kasbon`.
+- Kasbon summary on receipt: print `Kasbon`, `Kasbon Sebelumnya`, and `Total Kasbon` (MS6: always, even 0; see 6.1.4).
 - Item note on receipt: `sale_items.note` is printed in parentheses after the product name.
 - Total items on receipt: print `Total Item: N`.
 - Uppercase auto-convert: the user text the server stores uppercase is product name, category name, customer name and note, supplier name and note, purchase note, stock adjustment note, and sale item note; the conversion happens server-side (service layer). Only those fields display uppercase in the UI (CSS `text-transform: uppercase`, placeholders excluded). Everything else keeps what was typed: product code, unit names and the stock unit label, user names, and store settings, including the receipt header and footer.
@@ -234,6 +234,10 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
   - Jumlah (MS5): always starts empty (no unit suffix shown beside the field) - the cashier must type a quantity; zero or empty refuses to advance. Harga per satuan selects its whole value on focus, so a new price can be typed straight over it. Catatan has no placeholder text; the helper line below the field explains that Enter with it empty skips.
 - Cart line display: the item note is shown inline after the product name in parentheses ("INDOMIE GORENG (ACEH)"), one line per cart item; the previous separate note row and the inline price-edit field are gone. Quantity, unit, and the retur toggle stay inline for quick keyboard tweaks.
 - Bayar (F8) sequential flow: pelanggan (opsional) -> total -> jumlah. The total step shows the reserved nota number (see 6.1) and the chosen customer (or UMUM). The jumlah step (MS5) shows a field per method - Tunai, Transfer bank, QRIS - all at once, so a sale can be split across methods (e.g. tunai + transfer, tunai + QRIS) in one step instead of picking a method first. Each field has its own "Uang pas" quick button (fills the amount still needed given what is in the other fields); Tunai also offers Rp 50.000 / 100.000 / 200.000 / 500.000 presets filtered to the ones above what it still needs. The combined amount is validated the same way as the server: QRIS and transfer each stay at or below the total, and together they stay within it (change comes from cash only). Leaving every field empty (all zero) falls straight through to kasbon for the full total. Underpayment of any kind routes to the kasbon step, where the shortfall and the customer's new balance are shown before saving. Esc goes one step back; from the first step it closes the dialog.
+
+### 6.1.4 Receipt revisions (MS6)
+- Sale receipt: no `Subtotal` line - the item list goes straight from `Total Item: N` (and `Pembulatan`, if any) to `TOTAL`. After the payment breakdown and `Kembali`/`Pengembalian` (if any), the kasbon block always prints - `Kasbon` (this sale's kasbon, 0 if none), `Kasbon Sebelumnya`, and `Total Kasbon` - even for a UMUM or paid-in-full sale (then all 0), so the format is the same on every sale receipt.
+- Kasbon payment receipt: the header prints "PEMBAYARAN KASBON" instead of the payment's nota number (a kasbon payment always settles the whole kasbon, so there is nothing per-note to print; no sale-by-sale allocation breakdown). It shows the customer name, the method breakdown (Tunai/Transfer/QRIS, whichever were used), `Kembali` if the cash paid more than the total, `Kasbon Sebelumnya`, `Jumlah Bayar`, and `Sisa Kasbon`.
 
 ### 6.2 Receipt
 - After payment: prompt "Simpan nota PDF?" — `Enter` = yes, `Esc` = skip.
@@ -314,19 +318,17 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 ### 6.7 Customers and kasbon (Pelanggan)
 - Name required; phone and note optional. Cashier may add customers.
 - One receivable per sale.
-- Customer payment (cash/QRIS) is allocated to ticked receivables:
-  - Oldest receivable pre-ticked.
-  - A partial amount fills the oldest selected receivable first.
-  - Allocation cannot exceed the ticked total.
-  - For cash, enter the amount received and show change.
+- Customer payment (MS6): no per-note picking. Bayar Kasbon always pays toward the customer's whole open kasbon; the server allocates the paid amount across every open receivable, oldest first.
+  - Cash, QRIS, and transfer can combine in one payment, the same as a sale payment (MS5 6.1.3): QRIS and transfer each stay at or below the total kasbon, and together they stay within it (change comes from cash only). A supplier debt payment is still cash or QRIS only (6.6).
+  - The applied amount is `min(cash + qris + transfer, total kasbon)`; anything paid above that is change.
+  - Paying less than the total reduces the remaining kasbon; paying it in full (or more) clears it.
 - Customer payment void (owner PIN): allocations reversed, receivable `remaining` restored (status back to `open`).
 - No credit limit.
 - Customer ledger (Kartu Piutang) and receivables list (Daftar Piutang).
 - Customer payments are numbered `BYR-YYYYMMDD-NNNN` (local date, daily reset, same rules as TRX).
-- Payment receipt: optional PDF with the same flow as sale receipts ("Simpan bukti bayar PDF?", Enter = save, Esc = skip; then Buka, Buka folder, Unduh; later copies "SALINAN"). It lists the allocated receivables (sale number, amount applied, remaining), amount paid, change, and the customer's remaining total kasbon.
-- Sale receipts with kasbon also show the customer name, the kasbon amount, and the customer's total remaining kasbon.
+- Payment receipt (MS6): header reads "PEMBAYARAN KASBON" instead of the nota number, and there is no per-note breakdown (a payment always settles the whole kasbon, not individual notes). It shows the customer name, the method breakdown (cash/QRIS/transfer), change if any, the kasbon before this payment, the amount paid, and the remaining kasbon.
+- Sale receipts always show kasbon info - the kasbon from this sale, the customer's kasbon before it, and the total after - even when it is UMUM or fully paid (then 0); see 6.2.
 - Remaining kasbon on receipts is a snapshot taken when the sale or payment is saved (`balance_after`), so reprints match the original.
-- One payment uses one method. Cash: the amount received is entered; the applied amount is `min(received, ticked total)` and the rest is change. QRIS: the amount must not exceed the ticked total.
 - A customer with remaining kasbon cannot be deactivated.
 
 ### 6.8 Reports (Laporan, owner)
@@ -335,7 +337,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 - Top and slow-moving products.
 - Stock value: negative stock counted as 0; negative-stock items listed separately.
 - Negative-stock items.
-- Cash vs QRIS vs transfer bank: one section per method. Kasbon and supplier payments only ever move cash or QRIS, so the transfer section covers sales and their voids only (MS2).
+- Cash vs QRIS vs transfer bank: one section per method. Kasbon payments can move cash, QRIS, or transfer (MS6); supplier payments only ever move cash or QRIS, so the transfer section covers sales and kasbon payments (and their voids) only.
 - Daily cash flow = cash sales − change + cash kasbon payments − cash supplier payments. No opening balance until shifts exist.
 - Receivables and payables.
 - Stock losses.
@@ -410,7 +412,8 @@ All tables have `id` (UUID) and `created_at`; mutable tables also have `updated_
 ### 9.4 Customers and receivables
 - `customers`(name, phone, note, active)
 - `receivables`(customer_id, sale_id, amount, remaining, status) — `status`: `open` | `paid` | `void`; one per sale (`sale_id` unique); `remaining = amount - sum(active allocations)`
-- `customer_payments`(number, customer_id, method, amount, amount_received, change_amount, balance_after, user_id, status, voided_at, voided_by, void_reason, receipt_count, receipt_file) — `id` is the client UUID; `number` `BYR-YYYYMMDD-NNNN`; `amount` is the applied amount; `status`: `active` | `voided`
+- `customer_payments`(number, customer_id, amount, amount_received, change_amount, balance_after, user_id, status, voided_at, voided_by, void_reason, receipt_count, receipt_file) — `id` is the client UUID; `number` `BYR-YYYYMMDD-NNNN`; `amount` is the applied amount; `amount_received` is the sum of `customer_payment_methods` for this payment; `status`: `active` | `voided`
+- `customer_payment_methods`(payment_id, method, amount) — per-method breakdown (MS6, mirrors `sale_payments`); `method`: `cash` | `qris` | `transfer`
 - `payment_allocations`(payment_id, receivable_id, amount, remaining_after) — `remaining_after` is the receipt snapshot
 - `sales` gains `customer_id` and `customer_balance_after` (customer's remaining kasbon after the sale, for the receipt).
 
@@ -484,7 +487,7 @@ Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier need
 ### Customers and kasbon
 - `GET customers` (q, status, page, limit; each with `balance`), `GET customers/:id`, `POST customers`, `PUT customers/:id` (name, phone, note, active), `GET customers/:id/ledger`
 - `GET receivables` (customerId, status `open|all`; oldest first)
-- `POST customer-payments` `{ id (client UUID), customerId, receivableIds, method, amount }` (`amount` = cash received or QRIS amount), `GET customer-payments/:id`
+- `POST customer-payments` `{ id (client UUID), customerId, cash, qris, transfer? }` (MS6: pays toward the customer's whole kasbon, oldest receivable first - no `receivableIds`; 400 `NO_OPEN_KASBON` if the customer has none, `QRIS_EXCEEDS_KASBON` / `TRANSFER_EXCEEDS_KASBON` / `NON_CASH_EXCEEDS_KASBON` as for sales), `GET customer-payments/:id`
 - `POST customer-payments/:id/receipt`, `POST customer-payments/:id/receipt/open`, `GET customer-payments/:id/receipt.pdf`
 - `POST customer-payments/:id/void` (PIN, action `payment.void` on this payment) `{ reason, note? }` (as for sales)
 - `POST sales` takes an optional `customerId`; with it, an underpayment becomes kasbon (one receivable, `debt_amount`). Without it, underpayment is refused.
