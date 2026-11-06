@@ -7,6 +7,7 @@ import {
   auditRows,
   createHarness,
   type Harness,
+  OWNER,
   setupOwner,
   withSession,
 } from '../testing/harness';
@@ -700,6 +701,78 @@ describe('PATCH /api/products/:id/active', () => {
       'deactivate',
       'activate',
     ]);
+  });
+});
+
+const del = (token: string, id: string, approval?: string) =>
+  h.app.inject({
+    method: 'DELETE',
+    url: `/api/products/${id}`,
+    headers: { ...withSession(token), ...(approval ? { 'x-approval-token': approval } : {}) },
+  });
+
+describe('DELETE /api/products/:id', () => {
+  it('permanently deletes an inactive product with no transactions, audited', async () => {
+    const product = await created(indomie());
+    await setActive(ownerToken, product.id, false);
+    const res = await del(ownerToken, product.id);
+    expect(res.statusCode).toBe(204);
+    expect(count('products')).toBe(0);
+    expect(count('product_units')).toBe(0);
+    expect(auditRows(h, 'product').map((r) => r.action)).toEqual([
+      'create',
+      'deactivate',
+      'delete',
+    ]);
+    expect((await get(ownerToken, `/api/products/${product.id}`)).statusCode).toBe(404);
+  });
+
+  it('refuses to delete an active product', async () => {
+    const product = await created(indomie());
+    const res = await del(ownerToken, product.id);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('PRODUCT_STILL_ACTIVE');
+  });
+
+  it('refuses a product that already has sale or purchase items', async () => {
+    const product = await created({ ...indomie(), initialStock: 10 });
+    const pcs = product.units.find((u) => u.isBase);
+    const sale = await h.app.inject({
+      method: 'POST',
+      url: '/api/sales',
+      headers: withSession(ownerToken),
+      payload: {
+        id: crypto.randomUUID(),
+        lines: [{ productId: product.id, unitId: pcs?.id, qtyBase: 1 }],
+        cash: 3500,
+        qris: 0,
+        expectedTotal: 3500,
+      },
+    });
+    expect(sale.statusCode).toBe(201);
+    await setActive(ownerToken, product.id, false);
+    const res = await del(ownerToken, product.id);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('PRODUCT_HAS_TRANSACTIONS');
+  });
+
+  it('needs owner approval for cashiers', async () => {
+    const { token: cashierToken } = await activeCashier(h, ownerToken);
+    const product = await created(indomie());
+    await setActive(ownerToken, product.id, false);
+    const denied = await del(cashierToken, product.id);
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json().error.code).toBe('OWNER_APPROVAL_REQUIRED');
+
+    const approval = await h.app.inject({
+      method: 'POST',
+      url: '/api/auth/approve',
+      headers: withSession(cashierToken),
+      payload: { pin: OWNER.pin, scope: 'product.delete', targetId: product.id },
+    });
+    expect(approval.statusCode).toBe(200);
+    const allowed = await del(cashierToken, product.id, approval.json().token);
+    expect(allowed.statusCode).toBe(204);
   });
 });
 

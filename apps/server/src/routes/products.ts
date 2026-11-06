@@ -14,6 +14,7 @@ import {
   createProduct,
   getProduct,
   getProductByCode,
+  hardDeleteProduct,
   searchProducts,
   setProductActive,
   updateProductById,
@@ -62,5 +63,12 @@ export const productRoutes: FastifyPluginAsync<{ ctx: ServiceContext }> = async 
     const { active } = setProductActiveRequestSchema.parse(request.body);
     if (!active) approvalFor(request, ctx.approvals, 'product.deactivate', id);
     return { product: setProductActive(ctx, currentActor(request), id, active) };
+  });
+
+  app.delete('/products/:id', async (request, reply) => {
+    const { id } = idParamsSchema.parse(request.params);
+    approvalFor(request, ctx.approvals, 'product.delete', id);
+    hardDeleteProduct(ctx, currentActor(request), id);
+    return reply.status(204).send();
   });
 };

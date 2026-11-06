@@ -1,6 +1,15 @@
 import { and, asc, count, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type { Executor } from '../db/client';
-import { categories, products, productUnits } from '../db/schema';
+import {
+  categories,
+  products,
+  productUnits,
+  purchaseItems,
+  saleItems,
+  stockAdjustments,
+  stockMovements,
+  stockOpnameItems,
+} from '../db/schema';
 
 export type ProductRow = typeof products.$inferSelect;
 export type NewProductRow = typeof products.$inferInsert;
@@ -146,4 +155,38 @@ export function insertUnit(db: Executor, row: NewUnitRow): UnitRow {
 
 export function updateUnit(db: Executor, id: string, patch: UnitPatch): UnitRow {
   return db.update(productUnits).set(patch).where(eq(productUnits.id, id)).returning().get();
+}
+
+/** Whether this product has any snapshot in a sale or purchase (permanent delete is blocked). */
+export function hasSaleOrPurchaseItems(db: Executor, productId: string): boolean {
+  const sale = db
+    .select({ n: count() })
+    .from(saleItems)
+    .where(eq(saleItems.productId, productId))
+    .get();
+  if ((sale?.n ?? 0) > 0) return true;
+  const purchase = db
+    .select({ n: count() })
+    .from(purchaseItems)
+    .where(eq(purchaseItems.productId, productId))
+    .get();
+  return (purchase?.n ?? 0) > 0;
+}
+
+/**
+ * Permanently removes a product: every row that references it (stock-opname items, stock
+ * adjustments, stock movements, unit rows) then the product itself. Clears `parent_unit_id`
+ * first since unit rows reference each other. Caller checks it is inactive with no sale or
+ * purchase items; this never touches `audit_logs` (entity/entityId has no FK).
+ */
+export function deleteProductCascade(db: Executor, productId: string): void {
+  db.delete(stockOpnameItems).where(eq(stockOpnameItems.productId, productId)).run();
+  db.delete(stockAdjustments).where(eq(stockAdjustments.productId, productId)).run();
+  db.delete(stockMovements).where(eq(stockMovements.productId, productId)).run();
+  db.update(productUnits)
+    .set({ parentUnitId: null })
+    .where(eq(productUnits.productId, productId))
+    .run();
+  db.delete(productUnits).where(eq(productUnits.productId, productId)).run();
+  db.delete(products).where(eq(products.id, productId)).run();
 }

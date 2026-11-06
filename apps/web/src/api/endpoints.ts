@@ -138,6 +138,10 @@ export const api = {
       { active },
       { approvalToken },
     ),
+  deleteProduct: (id: string, approvalToken?: string) =>
+    apiRequest('DELETE', `/products/${encodeURIComponent(id)}`, null, undefined, {
+      approvalToken,
+    }),
 
   settings: () => apiRequest('GET', '/settings', settingsResponseSchema),
 

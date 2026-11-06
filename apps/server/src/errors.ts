@@ -78,6 +78,14 @@ export const appErrors = {
   defaultCategoryLocked: () =>
     new AppError(409, 'DEFAULT_CATEGORY_LOCKED', 'Kategori bawaan tidak dapat dinonaktifkan.'),
   productNotFound: () => new AppError(404, 'PRODUCT_NOT_FOUND', 'Barang tidak ditemukan.'),
+  productStillActive: () =>
+    new AppError(
+      409,
+      'PRODUCT_STILL_ACTIVE',
+      'Nonaktifkan barang ini dulu sebelum menghapusnya permanen.',
+    ),
+  productHasTransactions: () =>
+    new AppError(409, 'PRODUCT_HAS_TRANSACTIONS', 'Tidak bisa dihapus, sudah ada transaksi.'),
   productCodeTaken: () =>
     new AppError(
       409,

@@ -20,6 +20,7 @@ import { errorMessage } from '../../api/client';
 import { api } from '../../api/endpoints';
 import { useApproval } from '../../approval/ApprovalProvider';
 import { useCurrentUser } from '../../auth/AuthProvider';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorAlert, TextField } from '../../components/forms';
 import { NumberInput } from '../../components/NumberInput';
 import { PinHint } from '../../components/PinHint';
@@ -197,6 +198,7 @@ export function ProductFormPage() {
   const [draft, setDraft] = useState<Draft | null>(id ? null : emptyDraft());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   // Cashiers may edit everything except prices; price changes need owner approval (PIN).
   const needsPinForPrices = product !== null && user.role !== 'owner';
@@ -318,7 +320,22 @@ export function ProductFormPage() {
     }
   }
 
+  async function hardDelete() {
+    if (!product) return;
+    setConfirmingDelete(false);
+    try {
+      await withApproval('product.delete', product.id, (token) =>
+        api.deleteProduct(product.id, token),
+      );
+      toast.success(`${product.name} dihapus permanen.`);
+      navigate('/barang');
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
   const deactivateNeedsPin = product?.active === true && user.role !== 'owner';
+  const deleteNeedsPin = product?.active === false && user.role !== 'owner';
 
   return (
     <section className="max-w-4xl">
@@ -334,15 +351,28 @@ export function ProductFormPage() {
         description={product ? <span className="font-mono">{product.code}</span> : undefined}
         actions={
           product && (
-            <Button
-              variant="ghost"
-              onClick={() => void toggleActive()}
-              className={product.active ? 'text-destructive hover:bg-destructive-soft' : ''}
-            >
-              <Power className="size-[18px]" aria-hidden />
-              {product.active ? 'Nonaktifkan barang' : 'Aktifkan barang'}
-              {deactivateNeedsPin && <PinHint />}
-            </Button>
+            <>
+              {!product.active && (
+                <Button
+                  variant="ghost"
+                  onClick={() => setConfirmingDelete(true)}
+                  className="text-destructive hover:bg-destructive-soft"
+                >
+                  <Trash2 className="size-[18px]" aria-hidden />
+                  Hapus permanen
+                  {deleteNeedsPin && <PinHint />}
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                onClick={() => void toggleActive()}
+                className={product.active ? 'text-destructive hover:bg-destructive-soft' : ''}
+              >
+                <Power className="size-[18px]" aria-hidden />
+                {product.active ? 'Nonaktifkan barang' : 'Aktifkan barang'}
+                {deactivateNeedsPin && <PinHint />}
+              </Button>
+            </>
           )
         }
       />
@@ -712,6 +742,18 @@ export function ProductFormPage() {
           </Button>
         </div>
       </form>
+
+      {product && (
+        <ConfirmDialog
+          open={confirmingDelete}
+          title={`Hapus ${product.name} permanen?`}
+          description="Barang dan satuannya dihapus dari database dan tidak dapat dikembalikan. Hanya bisa dihapus jika tidak ada transaksi terkait."
+          confirmLabel="Hapus"
+          destructive
+          onConfirm={() => void hardDelete()}
+          onCancel={() => setConfirmingDelete(false)}
+        />
+      )}
     </section>
   );
 }

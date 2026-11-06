@@ -13,9 +13,11 @@ import { appErrors } from '../errors';
 import { insertAudit } from '../repositories/audit-repository';
 import { findCategoryById } from '../repositories/categories-repository';
 import {
+  deleteProductCascade,
   findProductByCode,
   findProductById,
   findProductsByIds,
+  hasSaleOrPurchaseItems,
   insertProduct,
   insertUnit,
   listUnits,
@@ -461,5 +463,38 @@ export function setProductActive(
       });
     }
     return loadProduct(tx, product.id);
+  });
+}
+
+/**
+ * Permanently deletes an inactive product with no sale or purchase history (MS7). Needs owner
+ * approval for cashiers. Audited before the rows are removed, since nothing is left to read
+ * back afterwards.
+ */
+export function hardDeleteProduct(ctx: ServiceContext, actor: Actor, id: string): void {
+  ctx.db.transaction((tx) => {
+    const product = findProductById(tx, id);
+    if (!product) {
+      throw appErrors.productNotFound();
+    }
+    if (product.active) {
+      throw appErrors.productStillActive();
+    }
+    if (!isApproved(actor)) {
+      throw appErrors.ownerApprovalRequired();
+    }
+    if (hasSaleOrPurchaseItems(tx, id)) {
+      throw appErrors.productHasTransactions();
+    }
+    insertAudit(tx, {
+      userId: actor.id,
+      approvedBy: actor.approvedBy ?? null,
+      entity: 'product',
+      entityId: product.id,
+      action: 'delete',
+      oldValue: productSnapshot(product),
+      newValue: null,
+    });
+    deleteProductCascade(tx, id);
   });
 }
