@@ -22,27 +22,17 @@ import { Kbd } from '../../components/ui/kbd';
 import { cn } from '../../lib/utils';
 import { CustomerPicker } from '../customers/CustomerPicker';
 
-type Method = 'tunai' | 'qris' | 'transfer';
-type Step = 'customer' | 'total' | 'method' | 'amount' | 'kasbon';
-
-const METHODS: {
-  key: Method;
-  label: string;
-  icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
-  hint: string;
-}[] = [
-  { key: 'tunai', label: 'Tunai', icon: Banknote, hint: 'Kembalian hanya dari tunai.' },
-  { key: 'qris', label: 'QRIS', icon: CreditCard, hint: 'Tidak boleh melebihi total.' },
-  { key: 'transfer', label: 'Transfer bank', icon: Landmark, hint: 'Tidak boleh melebihi total.' },
-];
+type Step = 'customer' | 'total' | 'amount' | 'kasbon';
 
 /** Preset tunai buttons alongside "Uang pas". */
 const TUNAI_PRESETS = [50_000, 100_000, 200_000, 500_000];
 
 /**
- * Bayar (F8) as a sequential flow: pelanggan → total → metode → jumlah. Underpayment moves to
- * the kasbon step, which shows the shortfall and the customer's new balance (Enter confirms,
- * Esc goes back). `saleId` stays the same for retries, so a lost response never books twice.
+ * Bayar (F8) as a sequential flow: pelanggan → total → jumlah. The jumlah step shows tunai,
+ * transfer, and QRIS fields at once so a sale can be split across methods; the sum must reach
+ * the total or the shortfall becomes kasbon. Underpayment moves to the kasbon step, which shows
+ * the shortfall and the customer's new balance (Enter confirms, Esc goes back). `saleId` stays
+ * the same for retries, so a lost response never books twice.
  */
 export function PayDialog({
   open,
@@ -69,18 +59,18 @@ export function PayDialog({
   onClosed: () => void;
 }) {
   const [step, setStep] = useState<Step>('customer');
-  const [method, setMethod] = useState<Method>('tunai');
-  const [methodHighlight, setMethodHighlight] = useState(0);
-  const [amount, setAmount] = useState<number | null>(null);
+  const [cash, setCash] = useState<number | null>(null);
+  const [transfer, setTransfer] = useState<number | null>(null);
+  const [qris, setQris] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (open) {
       setStep('customer');
-      setMethod('tunai');
-      setMethodHighlight(0);
-      setAmount(null);
+      setCash(null);
+      setTransfer(null);
+      setQris(null);
       setError(null);
     }
   }, [open]);
@@ -97,33 +87,40 @@ export function PayDialog({
           : '#customer-search'
         : step === 'total'
           ? '[data-step-focus]'
-          : step === 'method'
-            ? '[aria-label="Metode pembayaran"]'
-            : step === 'amount'
-              ? '#pay-amount'
-              : customer
-                ? '[data-step-focus]'
-                : '#customer-search';
+          : step === 'amount'
+            ? '#pay-cash'
+            : customer
+              ? '[data-step-focus]'
+              : '#customer-search';
     const t = setTimeout(() => {
       document.querySelector<HTMLElement>(selector)?.focus();
     }, 0);
     return () => clearTimeout(t);
   }, [step, open, customer]);
 
-  // Payment breakdown — the chosen method carries the entered amount; the others stay 0.
-  const paid = amount ?? 0;
-  const cash = method === 'tunai' ? paid : 0;
-  const qris = method === 'qris' ? paid : 0;
-  const transfer = method === 'transfer' ? paid : 0;
-  const change = method === 'tunai' ? Math.max(0, cash - total) : 0;
+  // Payment breakdown — any combination of the three methods together; change comes from cash
+  // only, so the server (and this dialog) refuse QRIS/transfer above the total.
+  const cashAmt = cash ?? 0;
+  const transferAmt = transfer ?? 0;
+  const qrisAmt = qris ?? 0;
+  const paid = cashAmt + transferAmt + qrisAmt;
+  const change = Math.max(0, paid - total);
   const shortfall = Math.max(0, total - paid);
-  const nonCashTooHigh = (method === 'qris' || method === 'transfer') && paid > total;
+  const nonCashTooHigh = qrisAmt > total || transferAmt > total || qrisAmt + transferAmt > total;
+
+  /** Amount still needed to reach the total, ignoring what is already entered in `field`. */
+  function remainingFor(field: 'cash' | 'transfer' | 'qris'): number {
+    const others =
+      (field === 'cash' ? 0 : cashAmt) +
+      (field === 'transfer' ? 0 : transferAmt) +
+      (field === 'qris' ? 0 : qrisAmt);
+    return Math.max(0, total - others);
+  }
 
   function back() {
     setError(null);
     if (step === 'total') setStep('customer');
-    else if (step === 'method') setStep('total');
-    else if (step === 'amount') setStep('method');
+    else if (step === 'amount') setStep('total');
     else if (step === 'kasbon') setStep('amount');
   }
 
@@ -134,12 +131,6 @@ export function PayDialog({
       return;
     }
     if (step === 'total') {
-      setStep('method');
-      return;
-    }
-    if (step === 'method') {
-      setMethod(METHODS[methodHighlight]?.key ?? 'tunai');
-      setAmount(null);
       setStep('amount');
       return;
     }
@@ -147,12 +138,16 @@ export function PayDialog({
   }
 
   function submitFromAmount() {
-    if (nonCashTooHigh) {
-      setError(
-        method === 'qris'
-          ? 'QRIS tidak boleh melebihi total.'
-          : 'Transfer tidak boleh melebihi total.',
-      );
+    if (qrisAmt > total) {
+      setError('QRIS tidak boleh melebihi total.');
+      return;
+    }
+    if (transferAmt > total) {
+      setError('Transfer tidak boleh melebihi total.');
+      return;
+    }
+    if (qrisAmt + transferAmt > total) {
+      setError('QRIS dan transfer bersama tidak boleh melebihi total.');
       return;
     }
     if (paid < total) {
@@ -170,9 +165,9 @@ export function PayDialog({
         await api.createSale({
           id: saleId,
           lines,
-          cash,
-          qris,
-          transfer,
+          cash: cashAmt,
+          qris: qrisAmt,
+          transfer: transferAmt,
           expectedTotal: total,
           ...(customer ? { customerId: customer.id } : {}),
         }),
@@ -189,37 +184,26 @@ export function PayDialog({
     }
   }
 
-  function onFormKey(e: KeyboardEvent) {
+  function onAmountFieldKey(e: KeyboardEvent) {
     if (e.key === 'Enter') {
       e.preventDefault();
-      next();
-    }
-  }
-
-  function onMethodKey(e: KeyboardEvent) {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      setMethodHighlight((h) => Math.min(h + 1, METHODS.length - 1));
-    } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setMethodHighlight((h) => Math.max(h - 1, 0));
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      next();
+      submitFromAmount();
     }
   }
 
   const stepLabel: Record<Step, string> = {
     customer: 'Pelanggan',
     total: 'Total',
-    method: 'Metode',
     amount: 'Jumlah',
     kasbon: 'Kasbon',
   };
 
-  const quickCash = [
-    { label: 'Uang pas', value: total },
-    ...TUNAI_PRESETS.filter((v) => v > total).map((v) => ({ label: formatRupiah(v), value: v })),
+  const cashQuick = [
+    { label: 'Uang pas', value: remainingFor('cash') },
+    ...TUNAI_PRESETS.filter((v) => v > remainingFor('cash')).map((v) => ({
+      label: formatRupiah(v),
+      value: v,
+    })),
   ];
 
   return (
@@ -241,9 +225,9 @@ export function PayDialog({
           <DialogTitle>Bayar · {stepLabel[step]}</DialogTitle>
           <DialogDescription>
             {step === 'customer' && 'Pilih pelanggan (opsional) atau lewati dengan Enter.'}
-            {step === 'total' && 'Tekan Enter untuk melanjutkan ke metode pembayaran.'}
-            {step === 'method' && 'Pilih metode dengan panah, Enter untuk lanjut.'}
-            {step === 'amount' && 'Masukkan jumlah atau pilih tombol cepat. Enter untuk selesai.'}
+            {step === 'total' && 'Tekan Enter untuk melanjutkan ke jumlah pembayaran.'}
+            {step === 'amount' &&
+              'Isi tunai, transfer, dan/atau QRIS. Kosongkan semua untuk kasbon penuh.'}
             {step === 'kasbon' && 'Kekurangan dicatat sebagai kasbon pelanggan.'}
           </DialogDescription>
         </DialogHeader>
@@ -316,136 +300,56 @@ export function PayDialog({
           </form>
         )}
 
-        {step === 'method' && (
-          <div className="space-y-3">
-            <div
-              role="listbox"
-              aria-label="Metode pembayaran"
-              tabIndex={0}
-              onKeyDown={onMethodKey}
-              // biome-ignore lint/a11y/noAutofocus: step opens inside the dialog.
-              autoFocus
-              className="space-y-1.5 rounded-control border border-input bg-card p-1.5 outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary-soft"
-            >
-              {METHODS.map((m, index) => {
-                const Icon = m.icon;
-                return (
-                  <div
-                    key={m.key}
-                    role="option"
-                    aria-selected={methodHighlight === index}
-                    tabIndex={-1}
-                    data-method={m.key}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      setMethodHighlight(index);
-                      setMethod(m.key);
-                      setAmount(null);
-                      setStep('amount');
-                    }}
-                    onMouseEnter={() => setMethodHighlight(index)}
-                    className={cn(
-                      'flex cursor-pointer items-center justify-between gap-4 rounded-row px-4 py-3 text-[17px]',
-                      methodHighlight === index && 'bg-selected',
-                    )}
-                  >
-                    <span className="flex items-center gap-3">
-                      <span
-                        className={cn(
-                          'flex size-10 items-center justify-center rounded-full',
-                          methodHighlight === index
-                            ? 'bg-primary text-primary-foreground'
-                            : 'bg-muted text-muted-foreground',
-                        )}
-                      >
-                        <Icon className="size-5" aria-hidden />
-                      </span>
-                      <span>
-                        <span className="block font-semibold">{m.label}</span>
-                        <span className="block text-sm text-muted-foreground">{m.hint}</span>
-                      </span>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-            <ErrorAlert message={error} />
-            <div className="flex justify-end gap-3">
-              <Button variant="secondary" onClick={back}>
-                <ArrowLeft className="size-4" aria-hidden /> Kembali <Kbd>Esc</Kbd>
-              </Button>
-              <Button onClick={next} className="min-w-40">
-                Lanjut <Kbd>Enter</Kbd>
-              </Button>
-            </div>
-          </div>
-        )}
-
         {step === 'amount' && (
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
               submitFromAmount();
             }}
-            className="space-y-4"
+            className="space-y-3"
             noValidate
           >
-            <div className="space-y-2">
-              <p className="label-caps">
-                {method === 'tunai' ? 'Tunai' : method === 'qris' ? 'QRIS' : 'Transfer bank'}
-              </p>
-              <NumberInput
-                id="pay-amount"
-                value={amount}
-                onValueChange={setAmount}
-                onKeyDown={onFormKey}
-                prefix="Rp"
-                autoFocus
-                className="[&_input]:h-14 [&_input]:text-2xl"
-              />
-              <div className="flex flex-wrap gap-2">
-                {method === 'tunai' ? (
-                  quickCash.map((q) => (
-                    <Button
-                      key={q.label}
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      className="tabular-nums"
-                      data-quick={q.label}
-                      onClick={() => setAmount(q.value)}
-                    >
-                      {q.label}
-                    </Button>
-                  ))
-                ) : (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    data-quick="Uang pas"
-                    onClick={() => setAmount(total)}
-                  >
-                    Uang pas
-                  </Button>
-                )}
-              </div>
-            </div>
+            <AmountField
+              id="pay-cash"
+              icon={Banknote}
+              label="Tunai"
+              value={cash}
+              onValueChange={setCash}
+              onKeyDown={onAmountFieldKey}
+              quick={cashQuick}
+              autoFocus
+            />
+            <AmountField
+              id="pay-transfer"
+              icon={Landmark}
+              label="Transfer bank"
+              value={transfer}
+              onValueChange={setTransfer}
+              onKeyDown={onAmountFieldKey}
+              quick={[{ label: 'Uang pas', value: remainingFor('transfer') }]}
+            />
+            <AmountField
+              id="pay-qris"
+              icon={CreditCard}
+              label="QRIS"
+              value={qris}
+              onValueChange={setQris}
+              onKeyDown={onAmountFieldKey}
+              quick={[{ label: 'Uang pas', value: remainingFor('qris') }]}
+            />
 
-            {method === 'tunai' && (
-              <div className="flex items-baseline justify-between border-t border-border pt-4">
-                <span className="label-caps">{paid >= total ? 'Kembalian' : 'Kurang'}</span>
-                <span
-                  data-testid="pay-change"
-                  className={cn(
-                    'text-[32px] font-bold tabular-nums',
-                    paid >= total ? 'text-success' : 'text-destructive',
-                  )}
-                >
-                  {formatRupiah(paid >= total ? change : total - paid)}
-                </span>
-              </div>
-            )}
+            <div className="flex items-baseline justify-between border-t border-border pt-4">
+              <span className="label-caps">{paid >= total ? 'Kembalian' : 'Kurang'}</span>
+              <span
+                data-testid="pay-change"
+                className={cn(
+                  'text-[32px] font-bold tabular-nums',
+                  paid >= total ? 'text-success' : 'text-destructive',
+                )}
+              >
+                {formatRupiah(paid >= total ? change : total - paid)}
+              </span>
+            </div>
 
             <ErrorAlert message={error} />
 
@@ -456,7 +360,7 @@ export function PayDialog({
               <Button
                 type="submit"
                 size="lg"
-                disabled={busy || !amount || nonCashTooHigh}
+                disabled={busy || nonCashTooHigh}
                 className="min-w-48"
               >
                 {busy ? 'Menyimpan…' : shortfall > 0 ? 'Kasbon…' : 'Selesai'} <Kbd>Enter</Kbd>
@@ -537,6 +441,64 @@ function TotalCard({ total, shortfall }: { total: number; shortfall: number }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** One payment method row in the jumlah step: icon, amount field, and quick-fill buttons. */
+function AmountField({
+  id,
+  icon: Icon,
+  label,
+  value,
+  onValueChange,
+  onKeyDown,
+  quick,
+  autoFocus,
+}: {
+  id: string;
+  icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  label: string;
+  value: number | null;
+  onValueChange: (value: number | null) => void;
+  onKeyDown: (e: KeyboardEvent) => void;
+  quick: { label: string; value: number }[];
+  autoFocus?: boolean;
+}) {
+  return (
+    <div className="space-y-2 rounded-control border border-input bg-card p-3">
+      <div className="flex items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <Icon className="size-5" aria-hidden />
+        </span>
+        <label htmlFor={id} className="flex-1 font-semibold">
+          {label}
+        </label>
+        <NumberInput
+          id={id}
+          value={value}
+          onValueChange={onValueChange}
+          onKeyDown={onKeyDown}
+          prefix="Rp"
+          autoFocus={autoFocus}
+          className="w-48 [&_input]:h-12 [&_input]:text-xl"
+        />
+      </div>
+      <div className="flex flex-wrap gap-2 pl-[52px]">
+        {quick.map((q) => (
+          <Button
+            key={q.label}
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="tabular-nums"
+            data-quick={`${label}-${q.label}`}
+            onClick={() => onValueChange(q.value)}
+          >
+            {q.label}
+          </Button>
+        ))}
+      </div>
     </div>
   );
 }
