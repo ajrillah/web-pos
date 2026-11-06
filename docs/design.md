@@ -332,7 +332,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 - A customer with remaining kasbon cannot be deactivated.
 
 ### 6.8 Reports (Laporan, owner)
-- Sales and profit. The Penjualan tab opens with a daily-omzet area chart above the per-day table (teal gradient, smooth bezier, dashed grid; axis labels in short rupiah like `Rp 1,5jt`; hover tooltip shows the day and the exact amount). The chart uses `report.days` and is not a separate endpoint. Recharts, bundled offline like the rest of the app.
+- Sales and profit. The Penjualan tab opens with a daily area chart above the per-day table (teal gradient, smooth bezier, dashed grid; axis labels in short rupiah like `Rp 1,5jt`; hover tooltip shows the day, the metric, and the exact amount). A toggle above the chart (Omzet / Laba Kotor, default Omzet) switches which daily figure is plotted; Laba Kotor is `revenue - cost` per day. The chart uses `report.days` and is not a separate endpoint. Recharts, bundled offline like the rest of the app.
 - Per category: revenue, profit, margin, share.
 - Top and slow-moving products.
 - Stock value: negative stock counted as 0; negative-stock items listed separately.
