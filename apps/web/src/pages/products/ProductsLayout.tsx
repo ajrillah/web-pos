@@ -3,7 +3,7 @@ import { useCurrentUser } from '../../auth/AuthProvider';
 import { PageTabs } from '../../layout/PageTabs';
 import { productTabsFor } from '../../navigation/menu';
 
-/** Barang: tabs for Daftar, Kategori, and Impor above the content. */
+/** Barang: tabs for Daftar and Kategori above the content. */
 export function ProductsLayout() {
   const user = useCurrentUser();
   return (

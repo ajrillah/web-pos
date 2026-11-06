@@ -39,11 +39,9 @@ const settingsTabs: MenuEntry[] = [
 ];
 
 // Sub-pages of Barang. Kategori is readable by everyone; changing categories needs owner PIN.
-// Impor is a PIN menu.
 const productTabs: MenuEntry[] = [
   { label: 'Daftar', path: '/barang' },
   { label: 'Kategori', path: '/barang/kategori' },
-  { label: 'Impor', path: '/barang/impor', ownerPin: true },
 ];
 
 // Sub-pages of Pelanggan.

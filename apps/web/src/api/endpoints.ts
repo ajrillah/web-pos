@@ -31,9 +31,6 @@ import {
   type HoldSaleRequest,
   healthResponseSchema,
   heldSalesResponseSchema,
-  type ImportRequest,
-  importCommitResponseSchema,
-  importPreviewResponseSchema,
   type LoginRequest,
   loginUsersResponseSchema,
   type MovementsQuery,
@@ -285,15 +282,6 @@ export const reports = {
     ),
   download: <T extends ReportType>(type: T, format: ExportFormat, query: ReportQuery<T>) =>
     apiDownload(`/reports/${type}/export?${toSearchParams({ ...query, format })}`),
-};
-
-/** Barang > Impor (PIN menu `impor` for cashiers; the menu token is sent automatically). */
-export const productImport = {
-  downloadTemplate: () => apiDownload('/products/import/template'),
-  preview: (body: ImportRequest) =>
-    apiRequest('POST', '/products/import/preview', importPreviewResponseSchema, body),
-  commit: (body: ImportRequest) =>
-    apiRequest('POST', '/products/import', importCommitResponseSchema, body),
 };
 
 /** Server version (Pengaturan footer). */

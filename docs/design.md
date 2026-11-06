@@ -172,7 +172,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
   - With exactly one active owner, the dialog asks only for the PIN. With more than one, it first shows owner tiles; the PIN is then checked against the chosen owner only (`ownerId` in the request; required when several owners are active). The approving owner is recorded as `approved_by`.
   - Tokens are bound to the cashier's session and to one scope; lost on server restart.
   - Action tokens (voids, product price changes, product deactivation, category changes) are single-use, tied to their target (sale, payment, product) when there is one, and expire after 5 minutes if unused. A token is spent only when the action succeeds.
-  - Menu-access tokens (Laporan, Pengguna, Profil Toko, Impor barang) last while the cashier stays in that menu, at most 15 minutes. Leaving the menu (the page releases the token), locking the screen, or logging out invalidates them.
+  - Menu-access tokens (Laporan, Pengguna, Profil Toko) last while the cashier stays in that menu, at most 15 minutes. Leaving the menu (the page releases the token), locking the screen, or logging out invalidates them.
   - Every granted approval is audit-logged (entity `approval`), and the approved action's own audit row carries `approved_by`.
 - Failed PIN attempts (login, unlock, approval) are audit-logged with the user, time, and intended action (entity `auth`, action `failed_pin`). No lockout. They appear in the activity report (Stage 8).
 - Auto-lock after idle (`auto_lock_minutes`, default 5) and quick lock with `Ctrl+L`.
@@ -181,7 +181,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
   - "Ganti pengguna" ends the session and goes to the login page.
 - No lockout on wrong PIN.
 - Backup and restore are owner only (section 11.4); no approval lets a cashier use them.
-- Cashier needs owner PIN for: all voids, reports, user management, store settings, product price changes and product deactivation (6.5), category management, product import (6.5). Everything else is open.
+- Cashier needs owner PIN for: all voids, reports, user management, store settings, product price changes, product deactivation and permanent deletion (6.5), category management. Everything else is open.
 
 ## 6. Features
 
@@ -265,7 +265,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 - Category; defaults: Rokok, Sembako, Lain-lain. Owner can add categories.
 - Cashier permissions (owner session passes directly; cashiers need owner approval, and until Stage 5 get 403 `OWNER_APPROVAL_REQUIRED`; the UI shows the PIN hint):
   - Open to cashiers: create products (including their initial prices) and edit code, name, category, type, base unit, and unit rows (name, `isi`, primary flag, deactivate) except prices.
-  - Needs approval: changing any `sell_price` or `cost_price`, adding a unit row or pyramid level (it introduces a sell price), and deactivating a product. Reactivating is open.
+  - Needs approval: changing any `sell_price` or `cost_price`, adding a unit row or pyramid level (it introduces a sell price), deactivating a product, and permanently deleting an inactive product (MS7). Reactivating is open.
   - All product, unit, and category changes are audit-logged.
 - Stock unit lock: once a product has any stock movement, its type (`unit`/`bulk`), its stock unit kind (bulk `gram` <-> `ml`), and the identity of its smallest unit cannot change (409 `STOCK_UNIT_LOCKED`; the message suggests deactivating it and creating a new product). Stock is never converted, so the deepest level keeps its row and its `isi`, and no level may be added below it. Levels above it may be added or changed, and renaming the stock unit label of a normal product (e.g. `pcs` -> `bks`) is allowed. `Product.hasStockMovements` tells the UI to lock these fields.
 - Type: `unit` | `bulk`.
@@ -273,23 +273,17 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 - Unit rows: name, `isi`, cost price, sell price; the pyramid rules are in 4.1.1. Larger levels also serve as wholesale pricing (normal products only).
 - Product form, unit pyramid (MS1): filled top-down. The user enters level 1 (name, cost price, sell price), then adds the level below it (name, `isi` = how many fit in one of the level above, sell price; its cost price is filled in automatically and shown read-only, with "(dibulatkan)" when `ceil` changed it), up to 5 levels. Only the last level can be removed. The stock unit follows the deepest level's name. Bulk products keep their single `kg`/`liter` row (`isi` 1000, see 4.1) instead of a pyramid.
 - Flat (pre-MS1) products keep their rows until they are edited; a product whose smallest unit is locked by stock movements keeps its current shape, and only its prices can change.
-- Deactivate, never delete.
-- CSV/Excel import with downloadable template and validation preview (see Import below).
+- Deactivate; a nonaktif product with no sale or purchase history can also be permanently deleted (MS7, see below). Import (Stage 9) was removed in MS7.
+- Export the product list (Daftar Barang) to PDF (MS7, see below).
 
-#### Import (Stage 9)
-- Creates new products only. A code that already exists (ignoring case, including inactive products) is a row error, never an update. A code repeated within the file is also a row error.
-- Needs owner approval: menu token `impor` (like `laporan`), entered when a cashier opens the Impor tab; it covers template download, preview, and commit (max 15 minutes). The tab shows the PIN hint for cashiers.
-- Category must already exist (name ignoring case) and be active; otherwise a row error.
-- Template columns, in order: `kode`, `nama`, `kategori`, `jenis` (`satuan` / `curah`), `satuan_stok`, `harga_pokok`, `satuan_jual` (primary unit name), `harga_jual`, `satuan2_nama`, `satuan2_isi`, `satuan2_harga`, `satuan3_nama`, `satuan3_isi`, `satuan3_harga`, `stok_awal`.
-  - The extra-unit and `stok_awal` columns are optional (the columns may be left out). Columns are matched by header name in row 1; unknown columns are ignored.
-  - Normal products: the primary unit has factor 1; `harga_pokok` is per stock unit. An extra unit needs name, `isi` (factor), and price together; unit names must differ. Import creates flat unit rows (`isi` = factor to the stock unit), not a pyramid.
-  - Bulk (`curah`): `satuan_stok` is `gram` (also `g`, `gr`) or `ml`, `pricing_factor` 1000, `harga_pokok` and `harga_jual` per kg / liter. One unit row (`kg` / `liter`, factor 1000, primary) is created automatically, as in manual creation; `satuan_jual` may be blank or must match it; extra units are refused.
-  - Money and quantities are whole numbers: plain digits or dot thousands (`12.500`).
-  - `stok_awal` (stock unit; grams / ml for bulk) is recorded as a stock adjustment, reason `lainnya`, note "Stok awal (impor)".
-- Template is an .xlsx: sheet "Barang" (header row with a note per column) and sheet "Petunjuk" (column notes and example rows). Import reads .xlsx (sheet "Barang", else the first sheet) and UTF-8 .csv (`,` or `;` delimiter).
-- Limits: 5 MB per file, 2000 data rows per file. Empty rows are skipped.
-- All-or-nothing per file: if any row has an error, nothing is saved. The preview lists every row (valid rows too) with its errors. The commit re-checks every row in the same transaction that creates the products.
-- Audit: each imported product and unit row is audit-logged (`create`) like manual creation, with the approving owner as `approved_by` for cashiers.
+#### Permanent deletion (MS7)
+- Only a product that is `active = false` **and** has no `sale_items` or `purchase_items` rows can be hard-deleted; otherwise 409 `PRODUCT_HAS_TRANSACTIONS` ("Tidak bisa dihapus, sudah ada transaksi"). Stock adjustments and movements on the product do not block deletion.
+- Needs owner approval for cashiers (scope `product.delete`), like deactivation. Audit-logged (`delete`, with the product's snapshot as `old_value`) before the rows are removed.
+- Deletes the product's unit rows, stock movements, and stock adjustments (and any stock-opname items referencing it) in the same transaction, then the product row itself. This is the one exception to "no hard deletes" besides held-sale drafts (4, "Data rules").
+
+#### Daftar Barang PDF export (MS7)
+- `GET products/export/pdf` -> `Daftar-Barang-<tanggal>.pdf`. One row per active-and-inactive-filtered product (same `q`/`categoryId`/`status` query as the list), columns: No, Nama Barang, Kategori, Satuan 1..5.
+- Each unit column (up to 5 pyramid levels) shows `NAMA (faktor)`, e.g. `BUNGKUS (5)`; a level the product does not have shows `-`.
 
 ### 6.6 Stock (Stok) and suppliers (Pemasok)
 - Purchases from suppliers (Stok Masuk):
@@ -359,7 +353,7 @@ Sidebar layout on all pages except Kasir. Visual design and locked layouts: `ui-
 | Auth | Setup, Login, Lock, Recover PIN |
 | Kasir | Kasir screen; dialogs: Bayar, Kasbon, Transaksi Ditahan, Bayar Kasbon |
 | Riwayat | Riwayat Transaksi |
-| Barang | Daftar, Impor, Kategori |
+| Barang | Daftar, Kategori |
 | Stok | Stok Masuk, Penyesuaian, Opname, Riwayat |
 | Pelanggan | Daftar, Kartu Piutang, Daftar Piutang |
 | Pemasok | Daftar, Kartu Hutang, Daftar Hutang |
@@ -452,7 +446,7 @@ Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier need
 - `POST auth/login` `{ userId, pin }`, `POST auth/logout`, `POST auth/recover` (username + recovery code)
 - `GET auth/me` -> `{ user, locked }`, `PUT auth/me/pin`
 - `POST auth/lock`, `POST auth/unlock` `{ pin }` (same user)
-- `POST auth/approve` `{ pin, scope, targetId?, ownerId? }` -> `{ token, expiresAt, ownerName }` (`ownerId` required when several owners are active); scopes: actions `sale.void`, `payment.void`, `product.price`, `product.deactivate`, `category.manage`, `purchase.void`, `purchase.cost`, `supplier-payment.void`; menus `laporan`, `pengguna`, `profil-toko`, `impor`
+- `POST auth/approve` `{ pin, scope, targetId?, ownerId? }` -> `{ token, expiresAt, ownerName }` (`ownerId` required when several owners are active); scopes: actions `sale.void`, `payment.void`, `product.price`, `product.deactivate`, `product.delete`, `category.manage`, `purchase.void`, `purchase.cost`, `supplier-payment.void`; menus `laporan`, `pengguna`, `profil-toko`
 - `POST auth/approve/release` `{ token }` (leaving a PIN menu)
 
 ### Users (PIN)
@@ -462,15 +456,11 @@ Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier need
 ### Products and categories
 - `GET products` (q, categoryId, status `active|inactive|all` default active, page, limit <= 100) -> `{ products, total, page, limit }`. Every word of `q` must appear in the code or name; exact code match first.
 - `GET products/by-code/:code` (active only, ignoring case), `GET products/:id`
-- `POST products` (optional `initialStock` -> stock adjustment `lainnya`, note "Stok awal"), `PUT products/:id` (full field set; `units` is the full set of active rows: rows with `id` update, without `id` are added, left-out rows are deactivated), `PATCH products/:id/active`
+- `POST products` (optional `initialStock` -> stock adjustment `lainnya`, note "Stok awal"), `PUT products/:id` (full field set; `units` is the full set of active rows: rows with `id` update, without `id` are added, left-out rows are deactivated), `PATCH products/:id/active`, `DELETE products/:id` (MS7; owner approval, scope `product.delete`; 409 `PRODUCT_HAS_TRANSACTIONS` if it has sale or purchase items; see 6.5 "Permanent deletion")
   - `unitMode` picks the shape of `units` (4.1.1). `pyramid`: ordered level 1 first, each row the child of the one before it, `costPrice` on the first row only, product `costPrice` left out. `flat`: independent rows with `isi` = factor to the stock unit, exactly one `isBase`, cost on the product. Response units carry `level`, `parentUnitId`, `isi`, computed `factor`, `costPrice`, and `isBase` (deepest level).
   - A stock level in a response (products, movements, stock value and product reports) comes with `unitChain` (levels top-down, empty for flat products) for the multi-unit display.
 - Cashier approval rules for products: see 6.5.
-- Import (PIN menu `impor`; rules in 6.5 "Import"):
-  - `GET products/import/template` -> `Template-Impor-Barang.xlsx`
-  - `POST products/import/preview` `{ fileName, contentBase64 }` (.xlsx or .csv) -> `{ rows: [{ row, values, product | null, errors }], total, valid, invalid }`; saves nothing
-  - `POST products/import` (same body) -> 201 `{ imported }`; 400 `IMPORT_HAS_ERRORS` if any row has an error (nothing saved)
-  - An unreadable file, a missing required column, no data rows, or too many rows -> 400 `IMPORT_FILE_INVALID`
+- `GET products/export/pdf` (MS7; same query as `GET products`): Daftar Barang as PDF, see 6.5.
 - `GET categories`, `POST categories` (PIN), `PUT categories/:id` (PIN; default categories cannot be deactivated)
 
 ### Sales

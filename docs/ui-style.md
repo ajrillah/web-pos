@@ -125,7 +125,7 @@ Target: desktop only, minimum 1366x768. Nothing may require horizontal scrolling
 - Sidebar 232px with 8 items: Kasir `F1`, Riwayat `F6`, Barang `F3`, Stok `F4`, Pelanggan `F5`, Pemasok, Laporan, Pengaturan.
 - Sidebar bottom: user card + Keluar.
 - PIN-gated items show a gold "PIN" hint for cashiers.
-- Sub-pages are tabs above the content (e.g. Pengaturan: Pengguna, Profil Toko, Ubah PIN, Cadangan Data (owners only); Barang: Daftar, Impor, Kategori).
+- Sub-pages are tabs above the content (e.g. Pengaturan: Pengguna, Profil Toko, Ubah PIN, Cadangan Data (owners only); Barang: Daftar, Kategori).
 - Pengaturan shows the app version in a muted footer below the tab content.
 - `/` opens Kasir.
 
@@ -144,7 +144,6 @@ Target: desktop only, minimum 1366x768. Nothing may require horizontal scrolling
 
 ### Other locked decisions
 - Opname runs per category session (Stage 7).
-- Barang > Impor (Stage 9): PIN menu for cashiers (gold hint bar until approved). Header actions "Unduh template" and "Pilih file" (blue until a file is loaded; then "Impor N barang" is the blue action, disabled while any row has an error, and confirmed in a dialog). Preview: file name, row count, "siap" / "bermasalah" badges, Semua / Bermasalah tabs, and one table row per file row (Baris, Kode, Nama, Kategori + jenis, Harga pokok, Satuan jual, Stok awal, Status) with errors listed in red in the Status cell. No horizontal scroll at 1366px.
 - Barang > form, satuan (MS1): the unit pyramid is one table, largest level first, with the columns Tkt, Satuan, Isi, Harga pokok, Harga jual, and a delete button that only the smallest level enables. Level 1 has "—" for Isi and the only editable Harga pokok; the levels below show their computed cost as text with "(dibulatkan)" under it when it was rounded up. Under each unit name sits its size in stock units (`= 200 Bungkus`). Two buttons add a level: "Tambah satuan lebih besar" (above) and "Tambah satuan lebih kecil" (below, disabled once the product has stock). "Satuan stok" is read-only and follows the smallest level. Products from before MS1 whose units are not a chain, and bulk products, keep the old flat unit table.
 - Stock is shown as a multi-unit breakdown wherever a stock level appears (`1 Ball 19 Slop 6 Bungkus`); flat products keep `12 pcs`.
 - Laporan: 8 tabs, one per report endpoint (summary, categories, products, stock value, cash, debts, losses, activity). Each tab has Simpan PDF / Simpan Excel. The Penjualan tab opens with a daily-omzet area chart above the per-day table: blue area with a soft vertical gradient (`primary` 45% at the top, 14% midway, 0% at the baseline), smooth bezier stroke in `primary`, dashed `border` grid lines (horizontal only), axis labels in short rupiah (`Rp 1,5jt`, `Rp 150rb`), and a hover tooltip in a `popover` card with the day label and exact amount. Fits the 1366px minimum width.

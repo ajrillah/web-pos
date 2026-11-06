@@ -35,9 +35,6 @@ const HistoryPage = lazy(() =>
 const CategoriesPage = lazy(() =>
   import('./pages/products/CategoriesPage').then((m) => ({ default: m.CategoriesPage })),
 );
-const ImportPage = lazy(() =>
-  import('./pages/products/ImportPage').then((m) => ({ default: m.ImportPage })),
-);
 const ProductFormPage = lazy(() =>
   import('./pages/products/ProductFormPage').then((m) => ({ default: m.ProductFormPage })),
 );
@@ -137,14 +134,6 @@ export const router = createBrowserRouter([
                 children: [
                   { index: true, element: <ProductListPage /> },
                   { path: 'kategori', element: <CategoriesPage /> },
-                  {
-                    path: 'impor',
-                    element: (
-                      <OwnerPinGate scope="impor" title="Impor barang">
-                        <ImportPage />
-                      </OwnerPinGate>
-                    ),
-                  },
                 ],
               },
               { path: '/barang/baru', element: <ProductFormPage /> },
