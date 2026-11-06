@@ -129,7 +129,12 @@ export function receiptLines(sale: Sale, settings: Settings, { draft }: ReceiptO
   return lines.map((line) => line.trimEnd());
 }
 
-/** Payment receipt ("bukti bayar kasbon") as fixed-width text lines. */
+/**
+ * Payment receipt as fixed-width text lines. MS6: the header reads "PEMBAYARAN KASBON" instead
+ * of a nota number (a kasbon payment always settles the customer's whole kasbon, so there is no
+ * per-note breakdown to print), and the method can combine cash, QRIS, and transfer, the same
+ * as a sale payment.
+ */
 export function paymentReceiptLines(payment: CustomerPayment, settings: Settings): string[] {
   const w = LINE_CHARS[settings.receiptWidth];
   const rule = '-'.repeat(w);
@@ -137,28 +142,25 @@ export function paymentReceiptLines(payment: CustomerPayment, settings: Settings
   lines.push(...center(settings.storeName, w));
   if (settings.storeAddress) lines.push(...center(settings.storeAddress, w));
   if (settings.storePhone) lines.push(...center(settings.storePhone, w));
-  lines.push(...center('BUKTI BAYAR KASBON', w));
+  lines.push(...center('PEMBAYARAN KASBON', w));
   if (payment.status === 'voided') lines.push(...center('*** DIBATALKAN ***', w));
   lines.push(rule);
-  lines.push(...columns('No', payment.number, w));
   lines.push(...columns('Tanggal', localDateTime(payment.createdAt), w));
   lines.push(...columns('Kasir', payment.userName, w));
   lines.push(...columns('Pelanggan', payment.customerName, w));
   lines.push(rule);
-  for (const a of payment.allocations) {
-    lines.push(...columns(a.saleNumber, formatInteger(a.amount), w));
-    lines.push(...columns('  sisa', formatInteger(a.remainingAfter), w));
+  for (const p of payment.payments) {
+    const methodLabel = p.method === 'cash' ? 'Tunai' : p.method === 'qris' ? 'QRIS' : 'Transfer';
+    lines.push(...columns(methodLabel, formatInteger(p.amount), w));
   }
-  lines.push(rule);
-  lines.push(...columns('DIBAYAR', formatRupiah(payment.amount), w));
-  if (payment.method === 'cash') {
-    lines.push(...columns('Tunai', formatInteger(payment.amountReceived), w));
+  if (payment.changeAmount > 0) {
     lines.push(...columns('Kembali', formatInteger(payment.changeAmount), w));
-  } else {
-    lines.push(...columns('QRIS', formatInteger(payment.amountReceived), w));
   }
   lines.push(rule);
-  lines.push(...columns('Sisa kasbon', formatRupiah(payment.balanceAfter), w));
+  const before = payment.balanceAfter + payment.amount;
+  lines.push(...columns('Kasbon Sebelumnya', formatRupiah(before), w));
+  lines.push(...columns('Jumlah Bayar', formatRupiah(payment.amount), w));
+  lines.push(...columns('Sisa Kasbon', formatRupiah(payment.balanceAfter), w));
   lines.push(rule);
   if (settings.receiptFooter) lines.push(...center(settings.receiptFooter, w));
   return lines.map((line) => line.trimEnd());
