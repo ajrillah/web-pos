@@ -7,7 +7,12 @@ import { AuthProvider } from './auth/AuthProvider';
 import { Toaster } from './components/ui/sonner';
 import { TooltipProvider } from './components/ui/tooltip';
 import { router } from './router';
+import { ThemeProvider } from './theme/ThemeProvider';
+import { initTheme } from './theme/theme';
 import './index.css';
+
+// Applied synchronously, before the first paint, so the stored theme shows with no flash.
+initTheme();
 
 const root = document.getElementById('root');
 if (!root) {
@@ -16,11 +21,13 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <AuthProvider>
-      <TooltipProvider delayDuration={300}>
-        <RouterProvider router={router} />
-        <Toaster />
-      </TooltipProvider>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <TooltipProvider delayDuration={300}>
+          <RouterProvider router={router} />
+          <Toaster />
+        </TooltipProvider>
+      </AuthProvider>
+    </ThemeProvider>
   </StrictMode>,
 );

@@ -38,6 +38,48 @@
   --success-soft: #edf7f0;
 }
 
+/*
+ * Dark theme, toggled by setting `data-theme="dark"` on <html> (apps/web/src/theme/theme.ts),
+ * persisted in localStorage, toggle in Pengaturan. Tokens, meanings, and contrast: docs/ui-style.md.
+ */
+:root[data-theme="dark"] {
+  --background: #0f172a;
+  --foreground: #e2e8f0;
+  --card: #1e293b;
+  --card-foreground: #e2e8f0;
+  --popover: #1e293b;
+  --popover-foreground: #e2e8f0;
+  --muted: #16202f;
+  --muted-foreground: #94a3b8;
+  --subtle-foreground: #8594aa;
+  --faint: #64748b;
+  --border: #334155;
+  --input: #334155;
+  --secondary: #16202f;
+  --secondary-foreground: #e2e8f0;
+  --accent: #16202f;
+  --accent-foreground: #e2e8f0;
+  /* Primary becomes the former --primary-light (brighter blue reads on a dark background);
+     its foreground flips to dark, since white text fails AA contrast on this lighter blue. */
+  --primary: #3b82f6;
+  --primary-hover: #2563eb;
+  --primary-light: #60a5fa;
+  --primary-foreground: #0f172a;
+  --primary-soft: #1e3a5f;
+  --selected: #16232f;
+  --ring: #3b82f6;
+  --destructive: #f87171;
+  --destructive-foreground: #0f172a;
+  --destructive-soft: #2a1412;
+  --warning: #d9ae3b;
+  --warning-foreground: #fbbf24;
+  --warning-soft: #3a2e10;
+  --warning-border: #5c4a1e;
+  --success: #4ade80;
+  --success-foreground: #0f172a;
+  --success-soft: #112e1d;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

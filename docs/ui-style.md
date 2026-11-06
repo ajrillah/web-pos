@@ -1,6 +1,6 @@
 # TOKO PODOMORO — UI Style ("Teal Elegan")
 
-Source of truth for how the web app looks. Behaviour and keyboard rules: `docs/design.md` sections 6-8 and the `cashier-ui` skill. Light theme only; dark mode is deferred.
+Source of truth for how the web app looks. Behaviour and keyboard rules: `docs/design.md` sections 6-8 and the `cashier-ui` skill. Light and dark theme; toggle lives on the Pengaturan screen ("Tema": Terang / Gelap).
 
 ## 1. Color tokens
 
@@ -45,6 +45,33 @@ Checked for every text token on `background`, `card`, `muted`, and `selected`:
 - `faint` (2.9 max) and `warning` gold (2.2) are never text colors.
 - `<Kbd>` tints its own text color at 10%: `muted-foreground` passes (>= 5.1), `subtle-foreground` does not (4.1). Use `muted-foreground` or `primary-foreground` text on key hints.
 - Focus: `primary-soft` alone is 1.2:1 against white, so focus is a `primary` border plus a 3px `primary-soft` halo.
+
+### Dark theme
+
+Toggled by setting `data-theme="dark"` on `<html>` (`apps/web/src/theme/theme.ts`), persisted in `localStorage` under `"theme"`, applied before first paint to avoid a flash. Toggle buttons ("Terang" / "Gelap") are on every Pengaturan tab. All components reference the CSS variable tokens, so switching the attribute is enough — no component-level dark-mode branching.
+
+| Token | Value | Use |
+|---|---|---|
+| `--background` | `#0F172A` | Page background |
+| `--card`, `--popover` | `#1E293B` | Cards, dialogs, menus |
+| `--foreground`, `--card-foreground`, `--popover-foreground` | `#E2E8F0` | Body text |
+| `--muted-foreground` | `#94A3B8` | Secondary text, labels |
+| `--subtle-foreground` | `#8594AA` | Tertiary text: hints, captions, placeholders |
+| `--faint` | `#64748B` | Non-text only: decorative icons, disabled borders |
+| `--border`, `--input` | `#334155` | Borders, input outlines |
+| `--muted`, `--secondary`, `--accent` | `#16202F` | Secondary buttons, tab track, hover |
+| `--primary`, `--ring` | `#3B82F6` | Primary action, focus border, active nav, key labels (the light theme's `--primary-light`, promoted for contrast against the dark background) |
+| `--primary-hover` | `#2563EB` | Hover state for primary buttons/controls |
+| `--primary-light` | `#60A5FA` | Lighter accent variant |
+| `--primary-foreground` | `#0F172A` | Text on primary (dark text — white fails AA on this lighter blue) |
+| `--primary-soft` | `#1E3A5F` | Focus halo, blue badges, active nav fill |
+| `--selected` | `#16232F` | Selected / newest table row |
+| `--destructive` | `#F87171` (soft bg `#2A1412`) | Void, cancel, negative numbers, errors |
+| `--warning` | `#D9AE3B` | Gold fill/dot/border accent |
+| `--warning-foreground` | `#FBBF24` (soft bg `#3A2E10`, border `#5C4A1E`) | Warning text |
+| `--success` | `#4ADE80` (soft bg `#112E1D`) | Paid, change amount |
+
+Contrast (WCAG AA, text >= 4.5:1), checked against `background`, `card`, and `muted`: `foreground` ~14.5, `muted-foreground` 5.7-7.0, `primary` border/large-text use only (foreground-on-primary ~4.9, the floor — do not add a smaller text use of this pairing), `destructive` foreground-on-destructive ~6.5, `warning-foreground` on `warning-soft`/`card` ~8, `success` foreground-on-success ~10. `faint` and `warning` gold remain non-text, as in light theme.
 
 ## 2. Typography
 
