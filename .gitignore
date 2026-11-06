@@ -18,6 +18,7 @@ data/
 installer/output/
 installer/build/
 installer/node/
+/node.exe
 
 # OS files
 .DS_Store

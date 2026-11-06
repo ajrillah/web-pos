@@ -1,4 +1,4 @@
-# TOKO PODOMORO — UI Style ("Teal Elegan")
+# TOKO PODOMORO — UI Style ("Blue Elegan")
 
 Source of truth for how the web app looks. Behaviour and keyboard rules: `docs/design.md` sections 6-8 and the `cashier-ui` skill. Light and dark theme; toggle lives on the Pengaturan screen ("Tema": Terang / Gelap).
 
