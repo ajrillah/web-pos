@@ -165,11 +165,11 @@ describe('kasbon sales', () => {
     const customer = await newCustomer();
     const sale = (await kasbonSale(customer, 1, 20000)).json().sale as Sale;
     const lines = receiptLines(sale, getSettings(h.handle.db), {});
-    expect(lines).toContain('Pelanggan               PAK BUDI');
-    expect(lines).toContain('Kasbon                    50.000');
-    expect(lines).toContain('Kasbon Sebelumnya           Rp 0');
-    expect(lines).toContain('Kasbon Transaksi Ini   Rp 50.000');
-    expect(lines).toContain('Total Kasbon           Rp 50.000');
+    expect(lines).toContain('Pelanggan                    PAK BUDI');
+    expect(lines).toContain('Kasbon                         50.000');
+    expect(lines).toContain('Kasbon Sebelumnya                Rp 0');
+    expect(lines).toContain('Kasbon Transaksi Ini        Rp 50.000');
+    expect(lines).toContain('Total Kasbon                Rp 50.000');
     expect(lines.some((l) => l.startsWith('Kembali'))).toBe(false);
   });
 });
@@ -307,17 +307,17 @@ describe('customer payments', () => {
     const lines = paymentReceiptLines(payment, getSettings(h.handle.db));
     expect(lines).toEqual(
       expect.arrayContaining([
-        '       BUKTI BAYAR KASBON',
-        'No             BYR-20261022-0001',
-        'Pelanggan               PAK BUDI',
-        `${sales[0]?.number}         50.000`,
-        '  sisa                         0',
-        `${sales[1]?.number}         10.000`,
-        '  sisa                    20.000',
-        'DIBAYAR                Rp 60.000',
-        'Tunai                     60.000',
-        'Kembali                        0',
-        'Sisa kasbon            Rp 30.000',
+        '         BUKTI BAYAR KASBON',
+        'No                  BYR-20261022-0001',
+        'Pelanggan                    PAK BUDI',
+        `${sales[0]?.number}              50.000`,
+        '  sisa                              0',
+        `${sales[1]?.number}              10.000`,
+        '  sisa                         20.000',
+        'DIBAYAR                     Rp 60.000',
+        'Tunai                          60.000',
+        'Kembali                             0',
+        'Sisa kasbon                 Rp 30.000',
       ]),
     );
     const saved = await api('POST', `/api/customer-payments/${payment.id}/receipt`);

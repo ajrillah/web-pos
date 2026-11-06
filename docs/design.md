@@ -235,7 +235,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 
 ### 6.2 Receipt
 - After payment: prompt "Simpan nota PDF?" — `Enter` = yes, `Esc` = skip.
-- Server generates the PDF (58 or 80 mm, setting) and saves it to the receipt folder (setting `receipt_folder`; default `%USERPROFILE%\Documents\TokoPodomoro\Nota\`). The file name follows 6.1.2, e.g. `TRX-011026-0001-BIMA.pdf`.
+- Server generates the PDF (70 or 80 mm, setting) and saves it to the receipt folder (setting `receipt_folder`; default `%USERPROFILE%\Documents\TokoPodomoro\Nota\`). The file name follows 6.1.2, e.g. `TRX-011026-0001-BIMA.pdf`.
 - Then shows "Nota tersimpan" with buttons:
   - **Buka**: server opens the PDF in the Windows default viewer.
   - **Buka folder**: server opens the receipt folder in Explorer.
@@ -427,7 +427,7 @@ All tables have `id` (UUID) and `created_at`; mutable tables also have `updated_
 ### 9.7 Settings keys
 - `store_name`, `store_address`, `store_phone`, `receipt_footer`
 - `rounding`: `none` | `100` | `500`
-- `receipt_width`: `58` | `80`
+- `receipt_width`: `70` | `80`
 - `receipt_folder` (default `%USERPROFILE%\Documents\TokoPodomoro\Nota`)
 - `auto_lock_minutes` (default `5`)
 
@@ -506,7 +506,7 @@ Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier need
 
 ### Settings
 - `GET settings` (any user), `PUT settings` (PIN menu `profil-toko`; only sent fields change; each changed key audit-logged)
-- Defaults until set: `store_name` "TOKO PODOMORO", `rounding` `none`, `receipt_width` `58`, `receipt_footer` "Terima kasih atas kunjungan Anda", `auto_lock_minutes` 5.
+- Defaults until set: `store_name` "TOKO PODOMORO", `rounding` `none`, `receipt_width` `70`, `receipt_footer` "Terima kasih atas kunjungan Anda", `auto_lock_minutes` 5.
 
 ### Backup and restore (owner only)
 - Owner session required; cashiers get 403 `OWNER_ONLY` (no approval token can stand in). Rules in 11.4.

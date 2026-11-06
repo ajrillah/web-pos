@@ -21,7 +21,7 @@ import { getSettings } from './settings-service';
 // Receipt rules: docs/design.md 6.2. Monospace text, so columns line up on thermal paper.
 
 /** Characters per line by paper width. */
-const LINE_CHARS = { '58': 32, '80': 42 } as const;
+const LINE_CHARS = { '70': 37, '80': 42 } as const;
 const MM_TO_PT = 72 / 25.4;
 const MARGIN_PT = 8;
 /** Courier glyphs are 0.6 em wide. */
@@ -162,9 +162,9 @@ export function paymentReceiptLines(payment: CustomerPayment, settings: Settings
 }
 
 /** Renders text lines into a one-page PDF exactly as tall as the receipt. */
-export function renderReceiptPdf(lines: string[], widthMm: 58 | 80): Promise<Buffer> {
+export function renderReceiptPdf(lines: string[], widthMm: 70 | 80): Promise<Buffer> {
   const pageWidth = widthMm * MM_TO_PT;
-  const chars = widthMm === 58 ? LINE_CHARS['58'] : LINE_CHARS['80'];
+  const chars = widthMm === 80 ? LINE_CHARS['80'] : LINE_CHARS['70'];
   const fontSize = (pageWidth - 2 * MARGIN_PT) / (chars * COURIER_EM_WIDTH);
   const lineHeight = fontSize * 1.25;
   const pageHeight = 2 * MARGIN_PT + Math.max(1, lines.length) * lineHeight;
@@ -247,7 +247,7 @@ function sanitizeReceiptName(value: string | null): string {
 async function nextReceipt(ctx: ServiceContext, kind: ReceiptKind, id: string) {
   const doc = receiptDoc(ctx, kind, id);
   const settings = getSettings(ctx.db);
-  const pdf = await renderReceiptPdf(doc.lines(settings), settings.receiptWidth === '80' ? 80 : 58);
+  const pdf = await renderReceiptPdf(doc.lines(settings), settings.receiptWidth === '80' ? 80 : 70);
   // The type keeps a sale and a kasbon payment of the same day and number apart.
   const parts = doc.number.split('-');
   const typePart = parts[0] ?? '';
@@ -310,7 +310,7 @@ export async function downloadHeldDraft(
   const settings = getSettings(ctx.db);
   const pdf = await renderReceiptPdf(
     receiptLines(sale, settings, { draft: true }),
-    settings.receiptWidth === '80' ? 80 : 58,
+    settings.receiptWidth === '80' ? 80 : 70,
   );
   return { fileName: `DRAFT-${sale.id.slice(0, 8)}.pdf`, pdf };
 }

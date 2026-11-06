@@ -203,7 +203,7 @@ export const settingsSchema = z.object({
   storePhone: z.string(),
   receiptFooter: z.string(),
   rounding: roundingModeSchema,
-  receiptWidth: z.enum(['58', '80']),
+  receiptWidth: z.enum(['70', '80']),
   receiptFolder: z.string(),
   autoLockMinutes: z.number().int(),
 });
@@ -220,7 +220,7 @@ export const updateSettingsRequestSchema = z
     storePhone: z.string().trim().max(30),
     receiptFooter: z.string().trim().max(120),
     rounding: roundingModeSchema,
-    receiptWidth: z.enum(['58', '80']),
+    receiptWidth: z.enum(['70', '80']),
     receiptFolder: z.string().trim().min(1).max(260),
     autoLockMinutes: z.number().int().min(1).max(120),
   })

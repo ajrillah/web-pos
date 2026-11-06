@@ -25,7 +25,7 @@ const settings: Settings = {
   storePhone: '0812-3456-789',
   receiptFooter: 'Terima kasih',
   rounding: '100',
-  receiptWidth: '58',
+  receiptWidth: '70',
   receiptFolder: '/tmp/nota',
   autoLockMinutes: 5,
 };
@@ -80,30 +80,30 @@ const sale: Sale = {
 };
 
 describe('receiptLines', () => {
-  it('lays out a 58 mm receipt in 32 columns', () => {
+  it('lays out a 70 mm receipt in 37 columns', () => {
     expect(receiptLines(sale, settings, {})).toEqual([
-      '         TOKO PODOMORO',
-      '      Jl. Melati 5, Sleman',
-      '         0812-3456-789',
-      '--------------------------------',
-      'No             TRX-20261022-0007',
-      'Tanggal         22/10/2026 14:05',
-      'Kasir                       Rina',
-      '--------------------------------',
+      '            TOKO PODOMORO',
+      '        Jl. Melati 5, Sleman',
+      '            0812-3456-789',
+      '-------------------------------------',
+      'No                  TRX-20261022-0007',
+      'Tanggal              22/10/2026 14:05',
+      'Kasir                            Rina',
+      '-------------------------------------',
       'Gula Pasir',
-      '  1,5 kg x 17.500         26.250',
-      'Sampoerna Mild Filter 16 Batang',
-      'Edisi Spesial',
-      '  3 batang x 2.200         6.600',
-      '--------------------------------',
+      '  1,5 kg x 17.500              26.250',
+      'Sampoerna Mild Filter 16 Batang Edisi',
+      'Spesial',
+      '  3 batang x 2.200              6.600',
+      '-------------------------------------',
       'Total Item: 2',
-      'Subtotal                  32.850',
-      'Pembulatan                    50',
-      'TOTAL                  Rp 32.900',
-      'Tunai                     50.000',
-      'Kembali                   17.100',
-      '--------------------------------',
-      '          Terima kasih',
+      'Subtotal                       32.850',
+      'Pembulatan                         50',
+      'TOTAL                       Rp 32.900',
+      'Tunai                          50.000',
+      'Kembali                        17.100',
+      '-------------------------------------',
+      '            Terima kasih',
     ]);
   });
 
@@ -120,14 +120,14 @@ describe('receiptLines', () => {
     const lines = receiptLines({ ...sale, number: null, status: 'held' }, settings, {
       draft: true,
     });
-    expect(lines).toContain('         *** DRAFT ***');
+    expect(lines).toContain('            *** DRAFT ***');
     // A held sale has no number yet.
-    expect(lines).toContain(`No${'-'.padStart(30)}`);
+    expect(lines).toContain(`No${'-'.padStart(35)}`);
   });
 
   it('marks voided sales', () => {
     const lines = receiptLines({ ...sale, status: 'voided' }, settings, {});
-    expect(lines).toContain('       *** DIBATALKAN ***');
+    expect(lines).toContain('         *** DIBATALKAN ***');
   });
 
   it('uses 42 columns on 80 mm paper', () => {

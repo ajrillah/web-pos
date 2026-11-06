@@ -321,20 +321,20 @@ describe('settings', () => {
       'PUT',
       '/api/settings',
       cashierToken,
-      { storeName: 'Toko Sari', rounding: '500', receiptWidth: '58', autoLockMinutes: 10 },
+      { storeName: 'Toko Sari', rounding: '500', receiptWidth: '70', autoLockMinutes: 10 },
       token,
     );
     expect(res.json().settings).toMatchObject({
       storeName: 'Toko Sari',
       rounding: '500',
-      receiptWidth: '58',
+      receiptWidth: '70',
       autoLockMinutes: 10,
     });
-    // receipt_width was already 58 by default but not stored: it is written once.
+    // receipt_width was already 70 by default but not stored: it is written once.
     expect(auditRows(h, 'setting').map((r) => [r.entityId, r.oldValue, r.newValue])).toEqual([
       ['store_name', null, 'Toko Sari'],
       ['rounding', null, '500'],
-      ['receipt_width', null, '58'],
+      ['receipt_width', null, '70'],
       ['auto_lock_minutes', null, '10'],
     ]);
     const again = await api(
@@ -385,7 +385,7 @@ describe('sale void', () => {
       { entityId: sale.id, action: 'void', newValue: { status: 'voided', reason: 'Salah input' } },
     ]);
     const lines = receiptLines(res.json().sale, getSettings(h.handle.db), {});
-    expect(lines).toContain('       *** DIBATALKAN ***');
+    expect(lines).toContain('         *** DIBATALKAN ***');
   });
 
   it('requires a reason, and a note for "Lainnya"', async () => {
@@ -522,7 +522,7 @@ describe('customer payment void', () => {
       { entityId: payment.id, action: 'void', newValue: { reason: 'Lainnya: Uang palsu' } },
     ]);
     const lines = paymentReceiptLines(res.json().payment, getSettings(h.handle.db));
-    expect(lines).toContain('       *** DIBATALKAN ***');
+    expect(lines).toContain('         *** DIBATALKAN ***');
     expect(
       (
         await api('POST', `/api/customer-payments/${payment.id}/void`, ownerToken, {

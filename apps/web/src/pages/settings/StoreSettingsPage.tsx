@@ -141,7 +141,7 @@ export function StoreSettingsPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="58">58 mm</SelectItem>
+                  <SelectItem value="70">70 mm</SelectItem>
                   <SelectItem value="80">80 mm</SelectItem>
                 </SelectContent>
               </Select>

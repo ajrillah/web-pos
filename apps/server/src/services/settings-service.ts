@@ -41,7 +41,7 @@ export function getSettings(db: Executor): Settings {
     storePhone: text('store_phone', ''),
     receiptFooter: text('receipt_footer', 'Terima kasih atas kunjungan Anda'),
     rounding: rounding.success ? rounding.data : 'none',
-    receiptWidth: width === '80' ? '80' : '58',
+    receiptWidth: width === '80' ? '80' : '70',
     receiptFolder: resolveReceiptFolder(text('receipt_folder', DEFAULT_RECEIPT_FOLDER)),
     autoLockMinutes: Number.isInteger(autoLock) && autoLock > 0 ? autoLock : 5,
   };
