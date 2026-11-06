@@ -70,6 +70,8 @@ export const holdSaleRequestSchema = z.object({
   lines: linesSchema,
   /** Customer picked before holding (UMUM if null/absent); restored on resume. */
   customerId: z.string().min(1).optional().nullable(),
+  /** Number already reserved for this cart (e.g. from an opened Bayar dialog); a fresh one is assigned if absent. */
+  number: saleNumberSchema.optional(),
 });
 export type HoldSaleRequest = z.infer<typeof holdSaleRequestSchema>;
 
@@ -164,6 +166,9 @@ export const resumedLineSchema = z.object({
 export type ResumedLine = z.infer<typeof resumedLineSchema>;
 
 export const resumeHeldSaleResponseSchema = z.object({
+  /** The held sale's own id and number (MS5): paying or re-holding the cart reuses them. */
+  id: z.string(),
+  number: saleNumberSchema.nullable(),
   lines: z.array(resumedLineSchema),
   /** Names of products dropped because they or their unit were deactivated. */
   removed: z.array(z.string()),

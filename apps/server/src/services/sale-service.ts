@@ -366,8 +366,11 @@ export function searchSales(ctx: ServiceContext, query: SalesQuery): SalesRespon
 // --- Held sales (Tahan) ---
 
 /**
- * Stores the cart as a held sale: no number, no stock change, prices as of now. The chosen
- * customer is kept, so the held-sales list names it and resuming puts it back in the cart.
+ * Stores the cart as a held sale: no stock change, prices as of now. A number is assigned up
+ * front (MS5), the same as a sale reaching Bayar, so the hold list can show it; `input.number`
+ * carries over an already-reserved one (e.g. from a Bayar dialog the cashier backed out of)
+ * instead of reserving a second number for the same cart. The chosen customer is kept, so the
+ * held-sales list names it and resuming puts it back in the cart.
  */
 export function holdSale(ctx: ServiceContext, actor: Actor, input: HoldSaleRequest): Sale {
   return ctx.db.transaction((tx) => {
@@ -381,7 +384,8 @@ export function holdSale(ctx: ServiceContext, actor: Actor, input: HoldSaleReque
     const now = ctx.now().toISOString();
     insertSale(tx, {
       id: input.id,
-      number: null,
+      number:
+        input.number ?? reserveTrxNumber(tx, ctx.now(), (prefix) => lastSaleNumber(tx, prefix)),
       cashierId: actor.id,
       status: 'held',
       total,
@@ -444,7 +448,15 @@ export function resumeHeldSale(ctx: ServiceContext, id: string): ResumeHeldSaleR
     deleteHeldSales(tx, [id]);
     // A customer deactivated since the hold is dropped; the sale falls back to UMUM.
     const customer = held.customerId ? findCustomer(tx, held.customerId) : undefined;
-    return { lines, removed, customer: customer?.active ? customer : null };
+    // The cart keeps this id and number (MS5): paying or re-holding it reuses them instead of
+    // reserving a new one, even though the held row itself is gone.
+    return {
+      id: held.id,
+      number: held.number,
+      lines,
+      removed,
+      customer: customer?.active ? customer : null,
+    };
   });
 }
 

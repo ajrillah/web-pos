@@ -83,9 +83,10 @@ const stockOf = async (p: Product) =>
   (await api('GET', `/api/products/${p.id}`)).json().product.stock as number;
 
 describe('holding a sale', () => {
-  it('stores it without a number and without touching stock', async () => {
+  it('reserves a nota number up front (MS5) without touching stock', async () => {
     const held = await hold();
-    expect(held).toMatchObject({ status: 'held', number: null, total: 11500, itemCount: 2 });
+    expect(held).toMatchObject({ status: 'held', total: 11500, itemCount: 2 });
+    expect(held.number).toMatch(/^TRX-\d{8}-\d{4,}$/);
     expect(await stockOf(indomie)).toBe(10);
     expect((await heldList()).map((s) => s.id)).toEqual([held.id]);
   });
@@ -121,6 +122,12 @@ describe('holding a sale', () => {
     await hold();
     expect((await api('GET', '/api/sales')).json().total).toBe(0);
   });
+
+  it('reuses a number already reserved for this cart instead of taking a new one', async () => {
+    const reserved = (await api('POST', '/api/sales/reserve-number')).json().number as string;
+    const held = await hold({ number: reserved });
+    expect(held.number).toBe(reserved);
+  });
 });
 
 describe('POST /api/sales/held/:id/resume', () => {
@@ -153,6 +160,13 @@ describe('POST /api/sales/held/:id/resume', () => {
     expect(await heldList()).toEqual([]);
     // Taking a sale back is not a deletion.
     expect(auditRows(h, 'held_sale')).toEqual([]);
+  });
+
+  it("gives back the held sale's own id and number, so paying it keeps them", async () => {
+    const held = await hold();
+    const body = (await api('POST', `/api/sales/held/${held.id}/resume`)).json();
+    expect(body.id).toBe(held.id);
+    expect(body.number).toBe(held.number);
   });
 
   it('gives the held customer back, and UMUM when there was none', async () => {
@@ -201,9 +215,10 @@ describe('GET /api/sales/held/:id/receipt.pdf', () => {
     expect(res.headers['content-type']).toBe('application/pdf');
     expect(res.headers['content-disposition']).toContain(`DRAFT-${held.id.slice(0, 8)}.pdf`);
     expect(res.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
-    // Printing a draft is not a sale: no number, no stock change, no receipt counted.
+    // Printing a draft is not a sale: its reserved number is unchanged, no stock change, no
+    // receipt counted.
     const [still] = await heldList();
-    expect(still).toMatchObject({ id: held.id, number: null, receiptCount: 0 });
+    expect(still).toMatchObject({ id: held.id, number: held.number, receiptCount: 0 });
     expect(await stockOf(indomie)).toBe(10);
   });
 

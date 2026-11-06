@@ -76,29 +76,34 @@ export function KasirPage() {
   } | null>(null);
   const [completed, setCompleted] = useState<Sale | null>(null);
   const [paidKasbon, setPaidKasbon] = useState<CustomerPayment | null>(null);
-  // One id per cart: retries of the same payment reuse it (the server rejects duplicates).
-  const [saleId, setSaleId] = useState(() => crypto.randomUUID());
+  // One id per cart: retries of the same payment, and later holds of the same cart, reuse it
+  // (the server rejects duplicate ids).
+  const [saleId, setSaleId] = useState<string>(() => crypto.randomUUID());
+  // Number already reserved for this cart (Bayar opened, or resumed from a held sale), if any;
+  // holding or paying reuses it instead of reserving a second one (docs/design.md 6.1).
+  const [saleNumber, setSaleNumber] = useState<string | null>(null);
   // Customer of the sale being built (null = UMUM); kept here so holding can store it.
   const [customer, setCustomer] = useState<Customer | null>(null);
-  const cartRef = useRef({ cart, customer });
+  const cartRef = useRef({ cart, customer, saleId, saleNumber });
   // Lock and logout hold the cart before the session ends; the unmount cleanup then runs with the
   // session already locked. This ref lets the cleanup see the hold already happened and skip.
   const heldOnceRef = useRef(false);
   useEffect(() => {
-    cartRef.current = { cart, customer };
+    cartRef.current = { cart, customer, saleId, saleNumber };
     heldOnceRef.current = false;
-  }, [cart, customer]);
+  }, [cart, customer, saleId, saleNumber]);
 
   /** Holds whatever is in the cart; reports a failure instead of losing the lines silently. */
   const autoHold = useCallback(async () => {
     if (heldOnceRef.current) return;
-    const { cart: c, customer: picked } = cartRef.current;
+    const { cart: c, customer: picked, saleId: id, saleNumber: number } = cartRef.current;
     if (c.lines.length === 0) return;
     try {
       await api.holdSale({
-        id: crypto.randomUUID(),
+        id,
         lines: saleLines(c),
         ...(picked ? { customerId: picked.id } : {}),
+        ...(number ? { number } : {}),
       });
       heldOnceRef.current = true;
       toast.success('Nota ditahan otomatis');
@@ -157,6 +162,7 @@ export function KasirPage() {
     dispatch({ type: 'clear' });
     setCustomer(null);
     setSaleId(crypto.randomUUID());
+    setSaleNumber(null);
   }
 
   function addProduct(product: Product) {
@@ -226,9 +232,10 @@ export function KasirPage() {
     if (isEmpty || busy) return;
     try {
       await api.holdSale({
-        id: crypto.randomUUID(),
+        id: saleId,
         lines: saleLines(cart),
         ...(customer ? { customerId: customer.id } : {}),
+        ...(saleNumber ? { number: saleNumber } : {}),
       });
       resetCart();
       loadHeld();
@@ -241,7 +248,7 @@ export function KasirPage() {
 
   async function resume(sale: Sale) {
     try {
-      const { lines, removed, customer: held } = await api.resumeHeldSale(sale.id);
+      const { id, number, lines, removed, customer: held } = await api.resumeHeldSale(sale.id);
       dispatch({
         type: 'load',
         lines: lines.map((l) => ({
@@ -254,7 +261,10 @@ export function KasirPage() {
         })),
       });
       setCustomer(held);
-      setSaleId(crypto.randomUUID());
+      // The cart keeps the held sale's own id and number, so paying or re-holding it does not
+      // reserve a new one.
+      setSaleId(id);
+      setSaleNumber(number);
       setDialog(null);
       loadHeld();
       if (removed.length > 0) {
@@ -466,6 +476,8 @@ export function KasirPage() {
       <PayDialog
         open={dialog === 'pay'}
         saleId={saleId}
+        existingNumber={saleNumber}
+        onNumberReserved={setSaleNumber}
         total={totals.total}
         lines={saleLines(cart)}
         customer={customer}

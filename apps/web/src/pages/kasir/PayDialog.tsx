@@ -37,6 +37,8 @@ const TUNAI_PRESETS = [50_000, 100_000, 200_000, 500_000];
 export function PayDialog({
   open,
   saleId,
+  existingNumber,
+  onNumberReserved,
   total,
   lines,
   customer,
@@ -48,6 +50,10 @@ export function PayDialog({
 }: {
   open: boolean;
   saleId: string;
+  /** Already reserved for this cart (Bayar opened before, or resumed from a held sale). */
+  existingNumber: string | null;
+  /** Lifts a freshly reserved number up so Kasir can reuse it for a later hold. */
+  onNumberReserved: (number: string) => void;
   total: number;
   lines: SaleLineInput[];
   customer: Customer | null;
@@ -72,6 +78,7 @@ export function PayDialog({
   // method applies (docs/design.md 6.1.1).
   const isRefund = total < 0;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run only when the dialog opens; existingNumber/onNumberReserved are read then, not watched afterward.
   useEffect(() => {
     if (open) {
       setStep('customer');
@@ -79,13 +86,22 @@ export function PayDialog({
       setTransfer(null);
       setQris(null);
       setError(null);
-      setNumber(null);
-      api
-        .reserveSaleNumber()
-        .then((r) => setNumber(r.number))
-        .catch(() => {
-          // No preview is shown; the server still assigns a number when the sale is saved.
-        });
+      if (existingNumber) {
+        // Already reserved (a prior Bayar open, or resumed from a held sale): reuse it rather
+        // than burning another number on the same cart.
+        setNumber(existingNumber);
+      } else {
+        setNumber(null);
+        api
+          .reserveSaleNumber()
+          .then((r) => {
+            setNumber(r.number);
+            onNumberReserved(r.number);
+          })
+          .catch(() => {
+            // No preview is shown; the server still assigns a number when the sale is saved.
+          });
+      }
     }
   }, [open]);
 

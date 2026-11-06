@@ -194,7 +194,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
   - Change is given from cash only.
 - Underpayment -> kasbon confirmation dialog; must pick an existing customer or quick-add one. The dialog is shown even when a customer was already picked for the sale, so the shortfall and the new balance are always confirmed before the kasbon is recorded.
 - Hold sale (Tahan):
-  - Stored in DB with status `held`, no TRX number, no stock reservation.
+  - Stored in DB with status `held`, no stock reservation. It gets a TRX number up front (MS5, see below), same as a sale reaching Bayar; resuming it carries that number forward, so paying or re-holding the same cart does not take a second one.
   - On resume, each line keeps the price it was held at: that is the current product price for an ordinary line, and the cashier's own price for an overridden one (MS2). The Kasir warns when a product's price has moved since the hold, except on overridden lines. Lines with deactivated products are removed and the user sees a notice.
   - The customer picked before holding is stored on the held sale (`sales.customer_id`) and is put back in the cart on resume; a customer deactivated meanwhile is dropped and the sale falls back to UMUM.
   - Held sales are drafts, so they are deleted (the one exception to "no hard deletes"); every deletion is audit-logged (entity `held_sale`).
@@ -216,7 +216,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 - Negative total (MS5, full return): when the sale's rounded total is below zero, the store pays the customer back instead of collecting payment. `cash`, `qris`, and `transfer` must all be 0 (400 `REFUND_NO_PAYMENT` otherwise); `paid_total` stays 0 and `change_amount = -total` is the amount handed back, always in cash. `debt_amount` is still 0 (a refund is never kasbon). The Bayar dialog's jumlah step shows this as a single "Pengembalian" amount instead of payment fields, and the receipt prints "Pengembalian" instead of "Kembali". Reports sum `sales.total` as stored, so a negative-total sale reduces omzet by its amount.
 - Transfer bank: `transfer` is a third payment method alongside `tunai` and `qris`, with the same flow as QRIS (no change calculation). Change is given from cash only, so QRIS and transfer **together** may not exceed the rounded total. Settling a kasbon or a supplier debt stays cash or QRIS only.
 - Auto-hold: when the cart has items and the user navigates away (an F-key to another menu or any route change), the cart is auto-saved as a held sale in the DB, with toast "Nota ditahan otomatis". The same happens before the screen locks (Ctrl+L or idle) and before logout, which must run **before** the session is closed because a locked session refuses the request; a failed auto-hold is reported to the user instead of dropping the cart. On return to Kasir the held-sales list is shown if any exist.
-- Held-sales list info: shows the nota number (or "DRAFT" for a held sale) and the customer name (or "UMUM").
+- Held-sales list info: shows the nota number and the customer name (or "UMUM"); MS5 replaced the hold time with the nota number (held sales now always have one) and dropped the "DRAFT" fallback. The list is a fullscreen dialog (MS5), not a popover, since a shop can hold many sales at once.
 - Print draft held: a held sale can be printed as-is with a "DRAFT" watermark. It is not recorded as a completed sale and does not affect stock or omzet.
 - Total items: the cart summary shows the line count as "Total Item: N".
 
@@ -401,7 +401,7 @@ All tables have `id` (UUID) and `created_at`; mutable tables also have `updated_
 - `sales`(number, cashier_id, customer_id, status, total, rounding_amount, paid_total, change_amount, debt_amount, completed_at, voided_at, voided_by, void_reason, receipt_count, receipt_file)
   - `id` is the client UUID. `customer_id` is added with customers in Stage 4.
   - `receipt_count`: receipts generated so far (every one after the first is "SALINAN"); `receipt_file`: last saved receipt PDF.
-  - `number`: `TRX-YYYYMMDD-NNNN`, nullable while held.
+  - `number`: `TRX-YYYYMMDD-NNNN`, assigned up front for held sales too (MS5); column stays nullable only for rows held before that change.
   - `status`: `held` | `completed` | `voided`.
   - `total` is after rounding.
 - `sale_items`(sale_id, line_no, product_id, unit_id, product_code, product_name, category_id, category_name, unit_name, qty_base, unit_factor, unit_price, cost_price, pricing_factor, subtotal, cost_total)
@@ -473,8 +473,8 @@ Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier need
 ### Sales
 - `POST sales/reserve-number` -> `{ number }` (MS5): bumps the day's TRX counter and returns the new number; the Bayar dialog calls this on open and sends the result back as `number` below.
 - `POST sales` `{ id (client UUID), lines: [{ productId, unitId, qtyBase }], cash, qris, transfer?, expectedTotal, customerId?, number? }` -> `{ sale, warnings }`. The server prices every line from current data; if its rounded total differs from `expectedTotal` it refuses with 409 `TOTAL_CHANGED`. `warnings` lists products now below zero stock. `expectedTotal` may be negative (a full return refunds the customer; `cash`/`qris`/`transfer` must then all be 0, else 400 `REFUND_NO_PAYMENT`); otherwise underpayment with no `customerId` is refused (400 `UNDERPAID`). `number` is the value from `reserve-number`; omitted, the server reserves one itself.
-- `POST sales/held`, `GET sales/held`, `DELETE sales/held/:id`, `DELETE sales/held?before=YYYY-MM-DD` (bulk-delete "kemarin" and older)
-- `POST sales/held/:id/resume` -> `{ lines: [{ product, unitId, qtyBase, heldUnitPrice }], removed: [names] }`; removes the held sale (not audit-logged: it goes back into the cart).
+- `POST sales/held` (body also takes `number`, MS5: reuses a number already reserved for this cart instead of taking a new one), `GET sales/held`, `DELETE sales/held/:id`, `DELETE sales/held?before=YYYY-MM-DD` (bulk-delete "kemarin" and older)
+- `POST sales/held/:id/resume` -> `{ id, number, lines: [{ product, unitId, qtyBase, heldUnitPrice }], removed: [names] }`; removes the held sale (not audit-logged: it goes back into the cart). `id`/`number` (MS5) let the client keep paying or re-holding the same cart under its original number.
 - `GET sales` (from, to = local days, default today; q = number, product code or name; status `completed|voided|all`; page, limit), `GET sales/:id`
 - `POST sales/:id/receipt` (save PDF to receipt folder as `<TRX>.pdf`; later receipts `<TRX>-SALINAN.pdf`)
 - `POST sales/:id/receipt/open` (open saved PDF in default viewer), `POST receipts/open-folder`
