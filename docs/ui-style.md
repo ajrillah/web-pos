@@ -16,9 +16,11 @@ CSS variables in `apps/web/src/index.css` (shadcn naming), exposed to Tailwind v
 | `--faint` | `#8D9B9A` | Non-text only: decorative icons, disabled borders |
 | `--border`, `--input` | `#D8E1E0` | Borders, input outlines |
 | `--muted`, `--secondary` | `#EEF3F2` | Secondary buttons, tab track, hover |
-| `--primary` | `#0E5E5A` | Primary action, focus border, active nav, key labels |
+| `--primary` | `#1E40AF` | Primary action, focus border, active nav, key labels |
+| `--primary-hover` | `#1E3A8A` | Hover state for primary buttons/controls |
+| `--primary-light` | `#3B82F6` | Lighter accent variant, available where a lighter primary tint is needed |
 | `--primary-foreground` | `#FFFFFF` | Text on primary |
-| `--primary-soft` | `#DDEDEB` | Focus halo, teal badges, active nav fill |
+| `--primary-soft` | `#DBEAFE` | Focus halo, blue badges, active nav fill |
 | `--selected` | `#EEF6F5` | Selected / newest table row |
 | `--destructive` | `#B42318` | Void, cancel, negative numbers, errors (soft bg `#FDECEA`) |
 | `--warning` | `#D4A72C` | Gold fill/dot/border accent; text on it is `--foreground` |
@@ -27,7 +29,7 @@ CSS variables in `apps/web/src/index.css` (shadcn naming), exposed to Tailwind v
 
 ### Meaning (never reuse a color for another meaning)
 
-- **Teal**: only primary action, focus, active navigation, key labels. Not for status.
+- **Blue** (primary): only primary action, focus, active navigation, key labels. Not for status.
 - **Green**: paid, change (kembalian). Not for "active" or generic success chrome; confirmations use toasts.
 - **Red**: void, cancel, negative stock/amounts, errors.
 - **Gold**: held sales (ditahan), kasbon, warnings, temporary PIN, PIN-gated hints.
@@ -37,7 +39,7 @@ CSS variables in `apps/web/src/index.css` (shadcn naming), exposed to Tailwind v
 
 Checked for every text token on `background`, `card`, `muted`, and `selected`:
 
-- `foreground` >= 14.5, `muted-foreground` >= 5.9, `primary` >= 6.8, `destructive` >= 5.9, `warning-foreground` >= 5.7, white on `primary` 7.6, on `destructive` 6.6, on `success` 5.0.
+- `foreground` >= 14.5, `muted-foreground` >= 5.9, `primary` >= 7.8, `destructive` >= 5.9, `warning-foreground` >= 5.7, white on `primary` 8.7, on `destructive` 6.6, on `success` 5.0.
 - `subtle-foreground` was specified as `#6C7C7B` (4.37 on white, 3.90 on muted: fails). Darkened to `#607070` (>= 4.63). Do not use it on `primary-soft`.
 - `success` text only on `card`, `background`, or its soft bg (4.58-5.02); it fails on `muted` (4.48).
 - `faint` (2.9 max) and `warning` gold (2.2) are never text colors.
@@ -69,7 +71,7 @@ Checked for every text token on `background`, `card`, `muted`, and `selected`:
 - Icons: `lucide-react`, 18-20px, stroke 2; decorative icons `aria-hidden`.
 - Toasts: `sonner` (`toast.success` for confirmations). Errors that block a form stay inline (`role="alert"`).
 - Data tables: TanStack Table (`@tanstack/react-table`) rendered with the `table` component.
-- Buttons: `default` (teal) for the one primary action per view; `secondary`, `outline`, `ghost` otherwise; `destructive` only for void/cancel/deactivate.
+- Buttons: `default` (blue) for the one primary action per view; `secondary`, `outline`, `ghost` otherwise; `destructive` only for void/cancel/deactivate.
 - Key hints: `<Kbd>` (JetBrains Mono, `muted` pill), e.g. `F8` inside the Bayar button.
 - Dialogs: mark the element that should get focus on open with `data-autofocus` (Radix otherwise focuses the first focusable element); confirm dialogs use `ConfirmDialog`.
 
@@ -87,7 +89,7 @@ Target: desktop only, minimum 1366x768. Nothing may require horizontal scrolling
   - Newest row tinted `selected` with a "BARU" badge; a row resumed at a price that has since moved shows a gold "Harga berubah" badge.
 - Right column, 384px:
   - Summary card: "Total Item: N" (line count, MS2), subtotal, pembulatan, TOTAL (52px).
-  - Bayar button: 72px, teal, `F8`.
+  - Bayar button: 72px, blue, `F8`.
   - Tahan `F9` and Batal `Esc` buttons.
   - Held-sales notice (gold).
 - Footer: key hints.
@@ -114,7 +116,7 @@ Target: desktop only, minimum 1366x768. Nothing may require horizontal scrolling
 
 ### Other locked decisions
 - Opname runs per category session (Stage 7).
-- Barang > Impor (Stage 9): PIN menu for cashiers (gold hint bar until approved). Header actions "Unduh template" and "Pilih file" (teal until a file is loaded; then "Impor N barang" is the teal action, disabled while any row has an error, and confirmed in a dialog). Preview: file name, row count, "siap" / "bermasalah" badges, Semua / Bermasalah tabs, and one table row per file row (Baris, Kode, Nama, Kategori + jenis, Harga pokok, Satuan jual, Stok awal, Status) with errors listed in red in the Status cell. No horizontal scroll at 1366px.
+- Barang > Impor (Stage 9): PIN menu for cashiers (gold hint bar until approved). Header actions "Unduh template" and "Pilih file" (blue until a file is loaded; then "Impor N barang" is the blue action, disabled while any row has an error, and confirmed in a dialog). Preview: file name, row count, "siap" / "bermasalah" badges, Semua / Bermasalah tabs, and one table row per file row (Baris, Kode, Nama, Kategori + jenis, Harga pokok, Satuan jual, Stok awal, Status) with errors listed in red in the Status cell. No horizontal scroll at 1366px.
 - Barang > form, satuan (MS1): the unit pyramid is one table, largest level first, with the columns Tkt, Satuan, Isi, Harga pokok, Harga jual, and a delete button that only the smallest level enables. Level 1 has "—" for Isi and the only editable Harga pokok; the levels below show their computed cost as text with "(dibulatkan)" under it when it was rounded up. Under each unit name sits its size in stock units (`= 200 Bungkus`). Two buttons add a level: "Tambah satuan lebih besar" (above) and "Tambah satuan lebih kecil" (below, disabled once the product has stock). "Satuan stok" is read-only and follows the smallest level. Products from before MS1 whose units are not a chain, and bulk products, keep the old flat unit table.
 - Stock is shown as a multi-unit breakdown wherever a stock level appears (`1 Ball 19 Slop 6 Bungkus`); flat products keep `12 pcs`.
-- Laporan: 8 tabs, one per report endpoint (summary, categories, products, stock value, cash, debts, losses, activity). Each tab has Simpan PDF / Simpan Excel. The Penjualan tab opens with a daily-omzet area chart above the per-day table: teal area with a soft vertical gradient (`primary` 45% at the top, 14% midway, 0% at the baseline), smooth bezier stroke in `primary`, dashed `border` grid lines (horizontal only), axis labels in short rupiah (`Rp 1,5jt`, `Rp 150rb`), and a hover tooltip in a `popover` card with the day label and exact amount. Fits the 1366px minimum width.
+- Laporan: 8 tabs, one per report endpoint (summary, categories, products, stock value, cash, debts, losses, activity). Each tab has Simpan PDF / Simpan Excel. The Penjualan tab opens with a daily-omzet area chart above the per-day table: blue area with a soft vertical gradient (`primary` 45% at the top, 14% midway, 0% at the baseline), smooth bezier stroke in `primary`, dashed `border` grid lines (horizontal only), axis labels in short rupiah (`Rp 1,5jt`, `Rp 150rb`), and a hover tooltip in a `popover` card with the day label and exact amount. Fits the 1366px minimum width.

@@ -19,11 +19,13 @@
   --secondary-foreground: #0b2422;
   --accent: #eef3f2;
   --accent-foreground: #0b2422;
-  --primary: #0e5e5a;
+  --primary: #1e40af;
+  --primary-hover: #1e3a8a;
+  --primary-light: #3b82f6;
   --primary-foreground: #ffffff;
-  --primary-soft: #ddedeb;
+  --primary-soft: #dbeafe;
   --selected: #eef6f5;
-  --ring: #0e5e5a;
+  --ring: #1e40af;
   --destructive: #b42318;
   --destructive-foreground: #ffffff;
   --destructive-soft: #fdecea;
@@ -54,6 +56,8 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-light: var(--primary-light);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-soft: var(--primary-soft);
   --color-selected: var(--selected);
