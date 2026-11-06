@@ -50,7 +50,7 @@ import {
 import { addToStockCache, insertMovement } from '../repositories/stock-repository';
 import { type Actor, isApproved, type ServiceContext } from './context';
 import { findCustomer } from './customer-service';
-import { nextDocNumber } from './numbering';
+import { reserveTrxNumber } from './numbering';
 import { productsByIds } from './product-service';
 import { getSettings } from './settings-service';
 
@@ -214,6 +214,17 @@ function loadSale(db: Executor, id: string): Sale {
 }
 
 /**
+ * Reserves the next `TRX-YYYYMMDD-NNNN` (MS5): the Bayar dialog calls this when it opens, shows
+ * the number at the Total step, and sends it back with the sale so the number it previewed is
+ * the one actually used. An abandoned reservation just leaves a gap; it is never reused.
+ */
+export function reserveSaleNumber(ctx: ServiceContext): string {
+  return ctx.db.transaction((tx) =>
+    reserveTrxNumber(tx, ctx.now(), (prefix) => lastSaleNumber(tx, prefix)),
+  );
+}
+
+/**
  * Completes a sale in one transaction: sale, items (snapshots), payments, stock movements,
  * and the stock cache. The client UUID makes retries safe: a second request is rejected.
  */
@@ -261,7 +272,10 @@ export function createSale(
     const now = ctx.now().toISOString();
     insertSale(tx, {
       id: input.id,
-      number: nextDocNumber('TRX', ctx.now(), (prefix) => lastSaleNumber(tx, prefix)),
+      // MS5: the Bayar dialog reserves this number up front (docs/design.md 6.1.3); a caller
+      // with no reservation (tests, older clients) gets a fresh one here instead.
+      number:
+        input.number ?? reserveTrxNumber(tx, ctx.now(), (prefix) => lastSaleNumber(tx, prefix)),
       cashierId: actor.id,
       status: 'completed',
       total,

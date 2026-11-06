@@ -64,6 +64,9 @@ export function PayDialog({
   const [qris, setQris] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Reserved as soon as the dialog opens, so the number shown at the Total step is the one the
+  // sale is actually saved with (docs/design.md 6.1.3).
+  const [number, setNumber] = useState<string | null>(null);
 
   // A total < 0 means every line is a return: the store pays the customer back, and no payment
   // method applies (docs/design.md 6.1.1).
@@ -76,6 +79,13 @@ export function PayDialog({
       setTransfer(null);
       setQris(null);
       setError(null);
+      setNumber(null);
+      api
+        .reserveSaleNumber()
+        .then((r) => setNumber(r.number))
+        .catch(() => {
+          // No preview is shown; the server still assigns a number when the sale is saved.
+        });
     }
   }, [open]);
 
@@ -179,6 +189,7 @@ export function PayDialog({
           transfer: transferAmt,
           expectedTotal: total,
           ...(customer ? { customerId: customer.id } : {}),
+          ...(number ? { number } : {}),
         }),
       );
     } catch (err) {
@@ -296,6 +307,12 @@ export function PayDialog({
             }}
             className="space-y-3"
           >
+            <p className="text-muted-foreground">
+              No. Nota:{' '}
+              <span className="font-mono font-semibold text-foreground" data-testid="pay-number">
+                {number ?? '…'}
+              </span>
+            </p>
             <p className="text-muted-foreground">
               Pelanggan:{' '}
               <span className="font-semibold text-foreground">{customer?.name ?? 'UMUM'}</span>

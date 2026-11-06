@@ -424,6 +424,28 @@ describe('POST /api/sales', () => {
   });
 });
 
+describe('POST /api/sales/reserve-number', () => {
+  it('reserves numbers up front and the sale uses the one it was given', async () => {
+    const reserve = () =>
+      h.app.inject({
+        method: 'POST',
+        url: '/api/sales/reserve-number',
+        headers: withSession(ownerToken),
+      });
+    const first = (await reserve()).json().number;
+    const second = (await reserve()).json().number;
+    expect(first).toBe('TRX-20261022-0001');
+    expect(second).toBe('TRX-20261022-0002');
+    // The first reservation is abandoned; the sale is saved with the second one, which stays
+    // the one printed even though it is no longer the latest reservation.
+    const res = await sell(sale({ number: second }));
+    expect(res.json().sale.number).toBe(second);
+    // A sale saved with no reservation (an older client) still gets a fresh number.
+    const fresh = await sell(sale());
+    expect(fresh.json().sale.number).toBe('TRX-20261022-0003');
+  });
+});
+
 describe('sale numbers', () => {
   it('count up per local day and restart at 0001 the next day', async () => {
     const numbers: string[] = [];
@@ -440,10 +462,13 @@ describe('sale numbers', () => {
   });
 
   it('grow past 9999 to five digits', async () => {
-    const first = (await sell(sale())).json().sale;
+    // Numbers come from a per-day counter (MS5), so fast-forward it directly.
     h.handle.sqlite
-      .prepare('update sales set number = ? where id = ?')
-      .run('TRX-20261022-9999', first.id);
+      .prepare(
+        `insert into doc_number_counters (id, prefix, day, last_seq, created_at, updated_at)
+         values (?, 'TRX', '20261022', 9999, ?, ?)`,
+      )
+      .run(crypto.randomUUID(), h.clock.now.toISOString(), h.clock.now.toISOString());
     expect((await sell(sale())).json().sale.number).toBe('TRX-20261022-10000');
     expect((await sell(sale())).json().sale.number).toBe('TRX-20261022-10001');
   });

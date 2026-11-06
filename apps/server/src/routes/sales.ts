@@ -6,6 +6,7 @@ import {
   type HeldSalesResponse,
   holdSaleRequestSchema,
   type ReceiptSavedResponse,
+  type ReserveSaleNumberResponse,
   type ResumeHeldSaleResponse,
   type SaleResponse,
   type SalesResponse,
@@ -31,6 +32,7 @@ import {
   getSale,
   holdSale,
   listHeld,
+  reserveSaleNumber,
   resumeHeldSale,
   searchSales,
   voidSale,
@@ -41,6 +43,13 @@ const idParamsSchema = z.object({ id: z.string().min(1) });
 /** Sales, held sales, and receipts. Open to cashiers (voids arrive in Stage 5). */
 export const saleRoutes: FastifyPluginAsync<{ ctx: ServiceContext }> = async (app, { ctx }) => {
   app.addHook('preHandler', requireUser);
+
+  app.post(
+    '/sales/reserve-number',
+    async (): Promise<ReserveSaleNumberResponse> => ({
+      number: reserveSaleNumber(ctx),
+    }),
+  );
 
   app.post('/sales', async (request, reply): Promise<CreateSaleResponse> => {
     const input = createSaleRequestSchema.parse(request.body);

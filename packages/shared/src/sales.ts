@@ -36,6 +36,9 @@ export type SaleLineInput = z.infer<typeof saleLineInputSchema>;
 
 const linesSchema = z.array(saleLineInputSchema).min(1).max(MAX_SALE_LINES);
 
+/** `TRX-YYYYMMDD-NNNN`, reserved up front by `POST sales/reserve-number` (MS5). */
+export const saleNumberSchema = z.string().regex(/^TRX-\d{8}-\d{4,}$/);
+
 export const createSaleRequestSchema = z
   .object({
     /** Client-generated UUID; a second request with the same id is rejected. */
@@ -48,6 +51,8 @@ export const createSaleRequestSchema = z
     expectedTotal: signedMoneySchema,
     /** Customer can be picked on any sale (UMUM if null/absent). */
     customerId: z.string().min(1).optional().nullable(),
+    /** Number reserved when the Bayar dialog opened; a fresh one is assigned if absent. */
+    number: saleNumberSchema.optional(),
   })
   // Change comes from cash only, so QRIS and transfer together stay within the total. A single
   // method above the total is left to the server, which names the method in its message.
@@ -67,6 +72,9 @@ export const holdSaleRequestSchema = z.object({
   customerId: z.string().min(1).optional().nullable(),
 });
 export type HoldSaleRequest = z.infer<typeof holdSaleRequestSchema>;
+
+export const reserveSaleNumberResponseSchema = z.object({ number: saleNumberSchema });
+export type ReserveSaleNumberResponse = z.infer<typeof reserveSaleNumberResponseSchema>;
 
 export const saleItemSchema = z.object({
   id: z.string(),

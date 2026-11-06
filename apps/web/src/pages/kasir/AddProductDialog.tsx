@@ -89,7 +89,8 @@ export function AddProductDialog({
       setQty(isBulk ? initial.qtyBase : unit ? initial.qtyBase / unit.factor : 1);
       setPrice(initial.unitPrice ?? unit?.sellPrice ?? null);
     } else {
-      setQty(isBulk ? null : 1);
+      // MS5: qty always starts empty, so the cashier must type it in.
+      setQty(null);
       setPrice(unit?.sellPrice ?? null);
     }
   }, [product, initial, isBulk]);
@@ -223,7 +224,6 @@ export function AddProductDialog({
               value={qty}
               onValueChange={setQty}
               onKeyDown={onKey}
-              suffix={isBulk ? (product?.baseUnit ?? '') : (unit?.name ?? '')}
               autoFocus
               className="[&_input]:h-14 [&_input]:text-2xl"
             />
@@ -318,7 +318,6 @@ export function AddProductDialog({
               onChange={(e) => setNote(e.target.value)}
               onKeyDown={onKey}
               maxLength={NOTE_MAX_LENGTH}
-              placeholder="Mis. ACEH, hadiah, dll."
               autoComplete="off"
               autoFocus
               className="uppercase-input"

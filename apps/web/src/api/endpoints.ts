@@ -59,6 +59,7 @@ import {
   receivablesResponseSchema,
   recoveryCodeResponseSchema,
   reportResponseSchemas,
+  reserveSaleNumberResponseSchema,
   restoreResponseSchema,
   resumeHeldSaleResponseSchema,
   type SalesQuery,
@@ -145,6 +146,8 @@ export const api = {
 
   createSale: (body: CreateSaleRequest) =>
     apiRequest('POST', '/sales', createSaleResponseSchema, body),
+  reserveSaleNumber: () =>
+    apiRequest('POST', '/sales/reserve-number', reserveSaleNumberResponseSchema),
   getSale: (id: string) =>
     apiRequest('GET', `/sales/${encodeURIComponent(id)}`, saleResponseSchema),
   listSales: (query: SalesQuery) =>

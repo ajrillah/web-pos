@@ -209,6 +209,24 @@ export const customers = sqliteTable(
   (t) => [index('customers_name_idx').on(t.name)],
 );
 
+/**
+ * Per-day counters behind every `<PREFIX>-YYYYMMDD-NNNN` document number. A row's `lastSeq` is
+ * bumped before the number is handed out, so a number is never reused even if what it was
+ * reserved for (a Bayar dialog, a hold) is abandoned — gaps are fine, collisions are not.
+ */
+export const docNumberCounters = sqliteTable(
+  'doc_number_counters',
+  {
+    id: id(),
+    prefix: text('prefix').notNull(),
+    day: text('day').notNull(),
+    lastSeq: integer('last_seq').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('doc_number_counters_prefix_day_idx').on(t.prefix, t.day)],
+);
+
 export const sales = sqliteTable(
   'sales',
   {

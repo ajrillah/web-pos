@@ -15,6 +15,7 @@ export function NumberInput({
   prefix,
   suffix,
   className,
+  onFocus,
   ...props
 }: Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'prefix'> & {
   value: number | null;
@@ -37,6 +38,11 @@ export function NumberInput({
         onChange={(e) => {
           const digits = e.target.value.replace(/\D/g, '').slice(0, MAX_DIGITS);
           onValueChange(digits === '' ? null : Number(digits));
+        }}
+        // Select the whole value so typing replaces it outright, no backspacing needed.
+        onFocus={(e) => {
+          e.target.select();
+          onFocus?.(e);
         }}
         className={cn('text-right tabular-nums', prefix && 'pl-11')}
         // Room for the suffix, however long the unit name is.

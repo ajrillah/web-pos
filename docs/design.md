@@ -200,7 +200,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
   - Held sales are drafts, so they are deleted (the one exception to "no hard deletes"); every deletion is audit-logged (entity `held_sale`).
   - Held sales from previous local days are labeled "kemarin" and can be bulk-deleted.
   - On server start, held sales older than 7 days are deleted automatically (audit action `auto_delete`, no user).
-- TRX number `TRX-YYYYMMDD-NNNN` assigned on completion. `NNNN` resets daily from `0001` (local date); after `9999` it grows to 5+ digits.
+- TRX number `TRX-YYYYMMDD-NNNN` comes from a per-day counter (`doc_number_counters`, MS5): `NNNN` resets daily from `0001` (local date) and grows to 5+ digits past `9999`. The Bayar dialog reserves the next number as soon as it opens (`POST sales/reserve-number`) and shows it at the Total step; that exact number is sent back with the sale and used when it completes, so the number previewed is the one printed. A reservation that is never used (the dialog is closed, or the counter advances again before the sale is saved) just leaves a gap - numbers are never reused or double-assigned.
 - Cancel sale before payment.
 - Void after payment:
   - Needs owner PIN.
@@ -231,8 +231,9 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 
 ### 6.1.3 Kasir modal flows (revisions)
 - Add / edit cart line: picking a product from search opens a sequential modal with four steps - jumlah, satuan (skipped when the product has one unit, including every bulk product), harga per satuan (default = unit sell price, must stay at or above the unit cost), and catatan (optional, uppercase; empty + Enter skips). Each step auto-focuses its field and advances with Enter; Esc cancels the whole modal. Clicking a cart line's product name reopens the same modal pre-filled with that line's values; saving replaces the line in place (keeping any return sign).
+  - Jumlah (MS5): always starts empty (no unit suffix shown beside the field) - the cashier must type a quantity; zero or empty refuses to advance. Harga per satuan selects its whole value on focus, so a new price can be typed straight over it. Catatan has no placeholder text; the helper line below the field explains that Enter with it empty skips.
 - Cart line display: the item note is shown inline after the product name in parentheses ("INDOMIE GORENG (ACEH)"), one line per cart item; the previous separate note row and the inline price-edit field are gone. Quantity, unit, and the retur toggle stay inline for quick keyboard tweaks.
-- Bayar (F8) sequential flow: pelanggan (opsional) -> total -> jumlah. The jumlah step (MS5) shows a field per method - Tunai, Transfer bank, QRIS - all at once, so a sale can be split across methods (e.g. tunai + transfer, tunai + QRIS) in one step instead of picking a method first. Each field has its own "Uang pas" quick button (fills the amount still needed given what is in the other fields); Tunai also offers Rp 50.000 / 100.000 / 200.000 / 500.000 presets filtered to the ones above what it still needs. The combined amount is validated the same way as the server: QRIS and transfer each stay at or below the total, and together they stay within it (change comes from cash only). Leaving every field empty (all zero) falls straight through to kasbon for the full total. Underpayment of any kind routes to the kasbon step, where the shortfall and the customer's new balance are shown before saving. Esc goes one step back; from the first step it closes the dialog.
+- Bayar (F8) sequential flow: pelanggan (opsional) -> total -> jumlah. The total step shows the reserved nota number (see 6.1) and the chosen customer (or UMUM). The jumlah step (MS5) shows a field per method - Tunai, Transfer bank, QRIS - all at once, so a sale can be split across methods (e.g. tunai + transfer, tunai + QRIS) in one step instead of picking a method first. Each field has its own "Uang pas" quick button (fills the amount still needed given what is in the other fields); Tunai also offers Rp 50.000 / 100.000 / 200.000 / 500.000 presets filtered to the ones above what it still needs. The combined amount is validated the same way as the server: QRIS and transfer each stay at or below the total, and together they stay within it (change comes from cash only). Leaving every field empty (all zero) falls straight through to kasbon for the full total. Underpayment of any kind routes to the kasbon step, where the shortfall and the customer's new balance are shown before saving. Esc goes one step back; from the first step it closes the dialog.
 
 ### 6.2 Receipt
 - After payment: prompt "Simpan nota PDF?" — `Enter` = yes, `Esc` = skip.
@@ -389,6 +390,7 @@ All tables have `id` (UUID) and `created_at`; mutable tables also have `updated_
 - `sessions`(user_id, token_hash, expires_at, last_seen_at, locked_at) — expires after 12 h of inactivity; `locked_at` set while the screen is locked
 - `settings`(key, value)
 - `audit_logs`(user_id, approved_by, entity, entity_id, action, old_value, new_value)
+- `doc_number_counters`(prefix, day, last_seq) — unique on (prefix, day); backs `TRX-YYYYMMDD-NNNN` reservation (MS5, 6.1)
 
 ### 9.2 Catalog
 - `categories`(name, is_default, active)
@@ -469,7 +471,8 @@ Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier need
 - `GET categories`, `POST categories` (PIN), `PUT categories/:id` (PIN; default categories cannot be deactivated)
 
 ### Sales
-- `POST sales` `{ id (client UUID), lines: [{ productId, unitId, qtyBase }], cash, qris, expectedTotal }` -> `{ sale, warnings }`. The server prices every line from current data; if its rounded total differs from `expectedTotal` it refuses with 409 `TOTAL_CHANGED`. `warnings` lists products now below zero stock. Until Stage 4, underpayment is refused (400 `UNDERPAID`).
+- `POST sales/reserve-number` -> `{ number }` (MS5): bumps the day's TRX counter and returns the new number; the Bayar dialog calls this on open and sends the result back as `number` below.
+- `POST sales` `{ id (client UUID), lines: [{ productId, unitId, qtyBase }], cash, qris, transfer?, expectedTotal, customerId?, number? }` -> `{ sale, warnings }`. The server prices every line from current data; if its rounded total differs from `expectedTotal` it refuses with 409 `TOTAL_CHANGED`. `warnings` lists products now below zero stock. `expectedTotal` may be negative (a full return refunds the customer; `cash`/`qris`/`transfer` must then all be 0, else 400 `REFUND_NO_PAYMENT`); otherwise underpayment with no `customerId` is refused (400 `UNDERPAID`). `number` is the value from `reserve-number`; omitted, the server reserves one itself.
 - `POST sales/held`, `GET sales/held`, `DELETE sales/held/:id`, `DELETE sales/held?before=YYYY-MM-DD` (bulk-delete "kemarin" and older)
 - `POST sales/held/:id/resume` -> `{ lines: [{ product, unitId, qtyBase, heldUnitPrice }], removed: [names] }`; removes the held sale (not audit-logged: it goes back into the cart).
 - `GET sales` (from, to = local days, default today; q = number, product code or name; status `completed|voided|all`; page, limit), `GET sales/:id`
