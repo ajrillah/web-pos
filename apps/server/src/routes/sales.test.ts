@@ -290,17 +290,38 @@ describe('POST /api/sales', () => {
     expect(res.json().sale.items[0]?.note).toBe('PEDAS LEVEL 2');
   });
 
-  it('refuses a cart whose returns outweigh its sales', async () => {
+  it('accepts a cart whose returns outweigh its sales as a refund to the customer', async () => {
     const res = await sell(
       sale({
         // 1 pcs Indomie sold (3.500) against 1 bungkus Sampoerna returned (33.000).
         lines: [line(indomie, 'pcs', 1), line(rokok, 'bungkus', -16)],
         cash: 0,
-        expectedTotal: 0,
+        qris: 0,
+        expectedTotal: -29500,
+      }),
+    );
+    expect(res.statusCode).toBe(201);
+    expect(res.json().sale).toMatchObject({
+      total: -29500,
+      paidTotal: 0,
+      changeAmount: 29500,
+      debtAmount: 0,
+      payments: [],
+    });
+    expect(await stockOf(rokok)).toBe(48);
+  });
+
+  it('refuses a payment on a refund (negative total) sale', async () => {
+    const res = await sell(
+      sale({
+        lines: [line(indomie, 'pcs', 1), line(rokok, 'bungkus', -16)],
+        cash: 1000,
+        qris: 0,
+        expectedTotal: -29500,
       }),
     );
     expect(res.statusCode).toBe(400);
-    expect(res.json().error.code).toBe('SALE_TOTAL_NEGATIVE');
+    expect(res.json().error.code).toBe('REFUND_NO_PAYMENT');
     expect(count('sales')).toBe(0);
   });
 

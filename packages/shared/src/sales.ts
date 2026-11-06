@@ -1,10 +1,13 @@
 import { z } from 'zod';
-import { MAX_QTY, moneySchema, productSchema } from './catalog';
+import { MAX_MONEY, MAX_QTY, moneySchema, productSchema } from './catalog';
 import { customerSchema } from './customers';
 import { localDaySchemaPattern } from './dates';
 import { roundingModeSchema } from './money';
 
 // Contracts for sales, held sales, receipts, and history. See docs/design.md 6.1-6.4 and 10.
+
+/** A sale total, which may be negative when every line is a return (a full refund). */
+const signedMoneySchema = z.number().int().min(-MAX_MONEY).max(MAX_MONEY);
 
 export const MAX_SALE_LINES = 200;
 /** Longest per-line note; the Kasir caps its input at the same length. */
@@ -42,7 +45,7 @@ export const createSaleRequestSchema = z
     qris: moneySchema,
     transfer: moneySchema.optional(),
     /** Rounded total the cashier saw; the server recomputes and refuses if it differs. */
-    expectedTotal: moneySchema,
+    expectedTotal: signedMoneySchema,
     /** Customer can be picked on any sale (UMUM if null/absent). */
     customerId: z.string().min(1).optional().nullable(),
   })

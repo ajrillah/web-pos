@@ -65,6 +65,10 @@ export function PayDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // A total < 0 means every line is a return: the store pays the customer back, and no payment
+  // method applies (docs/design.md 6.1.1).
+  const isRefund = total < 0;
+
   useEffect(() => {
     if (open) {
       setStep('customer');
@@ -88,7 +92,9 @@ export function PayDialog({
         : step === 'total'
           ? '[data-step-focus]'
           : step === 'amount'
-            ? '#pay-cash'
+            ? isRefund
+              ? '[data-step-focus]'
+              : '#pay-cash'
             : customer
               ? '[data-step-focus]'
               : '#customer-search';
@@ -96,7 +102,7 @@ export function PayDialog({
       document.querySelector<HTMLElement>(selector)?.focus();
     }, 0);
     return () => clearTimeout(t);
-  }, [step, open, customer]);
+  }, [step, open, customer, isRefund]);
 
   // Payment breakdown — any combination of the three methods together; change comes from cash
   // only, so the server (and this dialog) refuse QRIS/transfer above the total.
@@ -134,7 +140,10 @@ export function PayDialog({
       setStep('amount');
       return;
     }
-    if (step === 'amount') submitFromAmount();
+    if (step === 'amount') {
+      if (isRefund) void submitSale();
+      else submitFromAmount();
+    }
   }
 
   function submitFromAmount() {
@@ -227,7 +236,9 @@ export function PayDialog({
             {step === 'customer' && 'Pilih pelanggan (opsional) atau lewati dengan Enter.'}
             {step === 'total' && 'Tekan Enter untuk melanjutkan ke jumlah pembayaran.'}
             {step === 'amount' &&
-              'Isi tunai, transfer, dan/atau QRIS. Kosongkan semua untuk kasbon penuh.'}
+              (isRefund
+                ? 'Transaksi ini retur penuh: toko mengembalikan uang ke pelanggan.'
+                : 'Isi tunai, transfer, dan/atau QRIS. Kosongkan semua untuk kasbon penuh.')}
             {step === 'kasbon' && 'Kekurangan dicatat sebagai kasbon pelanggan.'}
           </DialogDescription>
         </DialogHeader>
@@ -300,7 +311,34 @@ export function PayDialog({
           </form>
         )}
 
-        {step === 'amount' && (
+        {step === 'amount' && isRefund && (
+          <form
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault();
+              void submitSale();
+            }}
+            className="space-y-4"
+          >
+            <div className="rounded-[20px] border border-destructive-soft bg-destructive-soft px-5 py-4 text-destructive">
+              <div className="label-caps text-current">Pengembalian</div>
+              <div className="text-[36px] leading-tight font-bold tracking-[-0.03em] tabular-nums">
+                {formatRupiah(-total)}
+              </div>
+              <p className="text-sm text-current">Diberikan tunai dari kasir ke pelanggan.</p>
+            </div>
+            <ErrorAlert message={error} />
+            <div className="flex justify-end gap-3">
+              <Button variant="secondary" type="button" onClick={back}>
+                <ArrowLeft className="size-4" aria-hidden /> Kembali <Kbd>Esc</Kbd>
+              </Button>
+              <Button type="submit" size="lg" disabled={busy} className="min-w-48" data-step-focus>
+                {busy ? 'Menyimpan…' : 'Selesai'} <Kbd>Enter</Kbd>
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {step === 'amount' && !isRefund && (
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();

@@ -228,23 +228,27 @@ export function createSale(
     }
     const lines = priceLines(tx, input.lines);
     const sum = lines.reduce((acc, l) => acc + l.subtotal, 0);
-    if (sum < 0) {
-      throw appErrors.saleTotalNegative();
-    }
     const { total, roundingAmount } = roundSaleTotal(sum, getSettings(tx).rounding);
     if (total !== input.expectedTotal) {
       throw appErrors.totalChanged(formatRupiah(total));
     }
-    if (input.qris > total) {
-      throw appErrors.qrisExceedsTotal();
-    }
     const transfer = input.transfer ?? 0;
-    if (transfer > total) {
-      throw appErrors.transferExceedsTotal();
-    }
-    // Change always comes out of the cash, so the non-cash methods together stay within the total.
-    if (input.qris + transfer > total) {
-      throw appErrors.nonCashExceedsTotal();
+    if (total < 0) {
+      // A full return: the store pays the customer back, so no payment method applies.
+      if (input.cash !== 0 || input.qris !== 0 || transfer !== 0) {
+        throw appErrors.refundNoPayment();
+      }
+    } else {
+      if (input.qris > total) {
+        throw appErrors.qrisExceedsTotal();
+      }
+      if (transfer > total) {
+        throw appErrors.transferExceedsTotal();
+      }
+      // Change always comes out of the cash, so the non-cash methods together stay within the total.
+      if (input.qris + transfer > total) {
+        throw appErrors.nonCashExceedsTotal();
+      }
     }
     const customer = pickCustomer(tx, input.customerId);
     const paidTotal = input.cash + input.qris + transfer;

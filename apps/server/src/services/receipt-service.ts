@@ -119,7 +119,10 @@ export function receiptLines(sale: Sale, settings: Settings, { draft }: ReceiptO
       ...columns('Total Kasbon', formatRupiah(sale.customerBalanceAfter ?? sale.debtAmount), w),
     );
   } else {
-    lines.push(...columns('Kembali', formatInteger(sale.changeAmount), w));
+    // Total < 0: every item on the sale was a return, so the store pays the customer back.
+    lines.push(
+      ...columns(sale.total < 0 ? 'Pengembalian' : 'Kembali', formatInteger(sale.changeAmount), w),
+    );
   }
   lines.push(rule);
   if (settings.receiptFooter) lines.push(...center(settings.receiptFooter, w));

@@ -117,8 +117,12 @@ export const appErrors = {
     ),
   priceBelowCost: (name: string) =>
     new AppError(400, 'PRICE_BELOW_COST', `Harga jual ${name} tidak boleh di bawah harga pokok.`),
-  saleTotalNegative: () =>
-    new AppError(400, 'SALE_TOTAL_NEGATIVE', 'Total transaksi tidak boleh negatif.'),
+  refundNoPayment: () =>
+    new AppError(
+      400,
+      'REFUND_NO_PAYMENT',
+      'Total transaksi minus adalah pengembalian uang ke pelanggan; tidak menerima pembayaran.',
+    ),
   underpaid: () =>
     new AppError(
       400,

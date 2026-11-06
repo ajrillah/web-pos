@@ -506,7 +506,7 @@ export function KasirPage() {
             </div>
           ) : (
             <AmountBlock
-              label="Kembalian"
+              label={completed.total < 0 ? 'Pengembalian' : 'Kembalian'}
               amount={formatRupiah(completed.changeAmount)}
               tone="change"
               testId="change-amount"
