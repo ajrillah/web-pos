@@ -132,7 +132,7 @@ const productColumns: Column<ProductSalesRow>[] = [
       </>
     ),
   },
-  { label: 'Terjual', numeric: true, cell: (p) => formatQty(p.qtyBase, p.baseUnit) },
+  { label: 'Terjual', numeric: true, cell: (p) => formatQty(p.qtyBase, p.baseUnit, p.unitChain) },
   { label: 'Omzet', numeric: true, cell: (p) => <Money value={p.revenue} /> },
   { label: 'Laba', numeric: true, cell: (p) => <Money value={p.profit} /> },
   {

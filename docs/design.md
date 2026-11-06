@@ -334,7 +334,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 ### 6.8 Reports (Laporan, owner)
 - Sales and profit. The Penjualan tab opens with a daily area chart above the per-day table (teal gradient, smooth bezier, dashed grid; axis labels in short rupiah like `Rp 1,5jt`; hover tooltip shows the day, the metric, and the exact amount). A toggle above the chart (Omzet / Laba Kotor, default Omzet) switches which daily figure is plotted; Laba Kotor is `revenue - cost` per day. The chart uses `report.days` and is not a separate endpoint. Recharts, bundled offline like the rest of the app.
 - Per category: revenue, profit, margin, share.
-- Top and slow-moving products.
+- Top and slow-moving products. Quantity sold shows as a multi-unit pyramid breakdown (e.g. "6 Ball 1 Slop") for products with a unit pyramid, same as stock quantities elsewhere.
 - Stock value: negative stock counted as 0; negative-stock items listed separately.
 - Negative-stock items.
 - Cash vs QRIS vs transfer bank: one section per method. Kasbon payments can move cash, QRIS, or transfer (MS6); supplier payments only ever move cash or QRIS, so the transfer section covers sales and kasbon payments (and their voids) only.
