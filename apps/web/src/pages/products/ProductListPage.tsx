@@ -7,9 +7,17 @@ import {
   type ProductStatusFilter,
   type ProductsResponse,
 } from '@toko-podomoro/shared';
-import { AlertTriangle, ChevronLeft, ChevronRight, PackagePlus, Search } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  PackagePlus,
+  Search,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { toast } from 'sonner';
 import { errorMessage } from '../../api/client';
 import { api } from '../../api/endpoints';
 import { ErrorAlert } from '../../components/forms';
@@ -109,6 +117,23 @@ export function ProductListPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [result, setResult] = useState<ProductsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  async function exportPdf() {
+    setExporting(true);
+    try {
+      const fileName = await api.exportProductsPdf({
+        q: q || undefined,
+        categoryId: categoryId === ALL ? undefined : categoryId,
+        status,
+      });
+      toast.success(`Daftar barang disimpan: ${fileName}`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   /** Updates the URL query; any filter change returns to page 1. */
   function update(next: Record<string, string | null>) {
@@ -174,12 +199,18 @@ export function ProductListPage() {
         title="Barang"
         description="Cari dengan kode atau nama barang."
         actions={
-          <Button asChild>
-            <Link to="/barang/baru">
-              <PackagePlus className="size-[18px]" aria-hidden />
-              Tambah barang
-            </Link>
-          </Button>
+          <>
+            <Button variant="outline" disabled={exporting} onClick={() => void exportPdf()}>
+              <Download className="size-[18px]" aria-hidden />
+              {exporting ? 'Menyimpan…' : 'Ekspor PDF'}
+            </Button>
+            <Button asChild>
+              <Link to="/barang/baru">
+                <PackagePlus className="size-[18px]" aria-hidden />
+                Tambah barang
+              </Link>
+            </Button>
+          </>
         }
       />
       <div className="space-y-4">

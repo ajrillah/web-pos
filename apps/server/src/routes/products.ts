@@ -2,6 +2,7 @@ import {
   createProductRequestSchema,
   type ProductResponse,
   type ProductsResponse,
+  productsExportQuerySchema,
   productsQuerySchema,
   setProductActiveRequestSchema,
   updateProductRequestSchema,
@@ -10,6 +11,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { approvalFor, currentActor, currentUser, requireUser } from '../auth/session';
 import type { ServiceContext } from '../services/context';
+import { exportProductsPdf } from '../services/product-export-service';
 import {
   createProduct,
   getProduct,
@@ -32,6 +34,15 @@ export const productRoutes: FastifyPluginAsync<{ ctx: ServiceContext }> = async 
     async (request): Promise<ProductsResponse> =>
       searchProducts(ctx, productsQuerySchema.parse(request.query)),
   );
+
+  app.get('/products/export/pdf', async (request, reply) => {
+    const query = productsExportQuerySchema.parse(request.query);
+    const file = await exportProductsPdf(ctx, query);
+    return reply
+      .header('content-type', file.contentType)
+      .header('content-disposition', `attachment; filename="${file.fileName}"`)
+      .send(file.body);
+  });
 
   app.get('/products/by-code/:code', async (request): Promise<ProductResponse> => {
     const { code } = codeParamsSchema.parse(request.params);

@@ -874,3 +874,24 @@ describe('GET /api/products', () => {
     expect(res.json().error.code).toBe('VALIDATION_ERROR');
   });
 });
+
+describe('GET /api/products/export/pdf', () => {
+  it('exports every matching product as a PDF, ignoring pagination', async () => {
+    await created(indomie());
+    await created(rokok());
+    const res = await get(ownerToken, '/api/products/export/pdf');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toMatch(/^attachment; filename="Daftar-Barang-/);
+    expect(res.rawPayload.subarray(0, 4).toString()).toBe('%PDF');
+  });
+
+  it('applies the same filters as the list', async () => {
+    await created(indomie());
+    const rok = await created(rokok());
+    await setActive(ownerToken, rok.id, false);
+    const active = await get(ownerToken, '/api/products/export/pdf');
+    const all = await get(ownerToken, '/api/products/export/pdf?status=all');
+    expect(active.rawPayload.length).toBeLessThan(all.rawPayload.length);
+  });
+});

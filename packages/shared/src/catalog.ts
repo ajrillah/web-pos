@@ -199,6 +199,14 @@ export const productsQuerySchema = z.object({
 });
 export type ProductsQuery = z.input<typeof productsQuerySchema>;
 
+/** Same filters as the list, without pagination: the PDF export covers every match (MS7). */
+export const productsExportQuerySchema = productsQuerySchema.pick({
+  q: true,
+  categoryId: true,
+  status: true,
+});
+export type ProductsExportQuery = z.input<typeof productsExportQuerySchema>;
+
 export const productsResponseSchema = z.object({
   products: z.array(productSchema),
   total: z.number().int(),

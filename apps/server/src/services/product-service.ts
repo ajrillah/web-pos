@@ -1,9 +1,11 @@
 import {
   type CreateProductInput,
   type Product,
+  type ProductsExportQuery,
   type ProductsQuery,
   type ProductsResponse,
   pricingFactorFor,
+  productsExportQuerySchema,
   productsQuerySchema,
   type UnitChainItem,
   type UpdateProductInput,
@@ -178,6 +180,19 @@ export function searchProducts(ctx: ServiceContext, query: ProductsQuery): Produ
     offset: (page - 1) * limit,
   });
   return { products: toProducts(ctx.db, rows), total, page, limit };
+}
+
+/** Every active product matching the list filters, for the Daftar Barang PDF export (MS7). */
+export function listProductsForExport(ctx: ServiceContext, query: ProductsExportQuery): Product[] {
+  const { q, categoryId, status } = productsExportQuerySchema.parse(query);
+  const { rows } = searchProductRows(ctx.db, {
+    words: q ? q.split(/\s+/).filter(Boolean) : [],
+    categoryId,
+    active: status === 'all' ? undefined : status === 'active',
+    limit: -1,
+    offset: 0,
+  });
+  return toProducts(ctx.db, rows);
 }
 
 export function getProduct(ctx: ServiceContext, id: string): Product {

@@ -40,6 +40,7 @@ import {
   opnameResponseSchema,
   opnamesResponseSchema,
   type PayablesQuery,
+  type ProductsExportQuery,
   type ProductsQuery,
   type PurchasesQuery,
   payablesResponseSchema,
@@ -142,6 +143,8 @@ export const api = {
     apiRequest('DELETE', `/products/${encodeURIComponent(id)}`, null, undefined, {
       approvalToken,
     }),
+  exportProductsPdf: (query: ProductsExportQuery) =>
+    apiDownload(`/products/export/pdf?${toSearchParams(query)}`),
 
   settings: () => apiRequest('GET', '/settings', settingsResponseSchema),
 
