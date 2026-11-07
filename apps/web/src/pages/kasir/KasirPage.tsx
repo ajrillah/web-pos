@@ -7,7 +7,7 @@ import {
   type Sale,
   type Settings,
 } from '@toko-podomoro/shared';
-import { Lock, PauseCircle } from 'lucide-react';
+import { Lock, PauseCircle, Upload } from 'lucide-react';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -34,10 +34,11 @@ import {
 import { CartTable } from './CartTable';
 import { cartReducer, cartTotals, emptyCart, lineUnit, saleLines } from './cart';
 import { HeldSalesDialog, isFromEarlierDay } from './HeldSalesDialog';
+import { type ImportedSaleLine, ImportSaleDialog } from './ImportSaleDialog';
 import { PayDialog } from './PayDialog';
 import { ProductSearch } from './ProductSearch';
 
-type OpenDialog = 'pay' | 'held' | 'cancel' | 'kasbon-payment' | null;
+type OpenDialog = 'pay' | 'held' | 'cancel' | 'kasbon-payment' | 'import' | null;
 
 const FOOTER_KEYS: { key: string; label: string; path?: string }[] = [
   { key: 'F2', label: 'Cari' },
@@ -285,6 +286,20 @@ export function KasirPage() {
     }
   }
 
+  function importSale(lines: ImportedSaleLine[], picked: Customer | null) {
+    for (const l of lines) {
+      dispatch({
+        type: 'addDetailed',
+        product: l.product,
+        unitId: l.unitId,
+        qtyBase: l.qtyBase,
+        unitPrice: l.unitPrice,
+      });
+    }
+    if (picked) setCustomer(picked);
+    setDialog(null);
+  }
+
   async function deleteHeld(task: () => Promise<{ deleted: number }>) {
     try {
       const { deleted } = await task();
@@ -350,7 +365,28 @@ export function KasirPage() {
 
       <main className="flex min-h-0 flex-1 gap-5 px-6 pb-3">
         <section className="flex min-w-0 flex-1 flex-col gap-4">
-          <ProductSearch inputRef={searchRef} onPick={addProduct} />
+          <div className="flex items-center gap-3">
+            <ProductSearch inputRef={searchRef} onPick={addProduct} />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-[60px] w-[60px] shrink-0 rounded-control"
+                  disabled={!isEmpty}
+                  aria-label="Impor nota"
+                  onClick={() => setDialog('import')}
+                >
+                  <Upload className="size-5" aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {isEmpty
+                  ? 'Impor nota dari file Excel'
+                  : 'Kosongkan atau selesaikan keranjang dulu'}
+              </TooltipContent>
+            </Tooltip>
+          </div>
           <Card className="min-h-0 flex-1 p-3">
             <CartTable cart={cart} dispatch={dispatch} onDone={focusSearch} onEditLine={editLine} />
           </Card>
@@ -555,6 +591,12 @@ export function KasirPage() {
         }
         onClose={() => setDialog(null)}
         onClosed={focusSearch}
+      />
+      <ImportSaleDialog
+        open={dialog === 'import'}
+        onClose={() => setDialog(null)}
+        onClosed={focusSearch}
+        onImport={importSale}
       />
       <ConfirmDialog
         open={dialog === 'cancel'}

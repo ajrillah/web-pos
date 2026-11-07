@@ -239,6 +239,18 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 - Sale receipt: no `Subtotal` line - the item list goes straight from `Total Item: N` (and `Pembulatan`, if any) to `TOTAL`. After the payment breakdown and `Kembali`/`Pengembalian` (if any), the kasbon block always prints - `Kasbon` (this sale's kasbon, 0 if none), `Kasbon Sebelumnya`, and `Total Kasbon` - even for a UMUM or paid-in-full sale (then all 0), so the format is the same on every sale receipt.
 - Kasbon payment receipt: the header prints "PEMBAYARAN KASBON" instead of the payment's nota number (a kasbon payment always settles the whole kasbon, so there is nothing per-note to print; no sale-by-sale allocation breakdown). It shows the customer name, the method breakdown (Tunai/Transfer/QRIS, whichever were used), `Kembali` if the cash paid more than the total, `Kasbon Sebelumnya`, `Jumlah Bayar`, and `Sisa Kasbon`.
 
+### 6.1.5 Impor Nota (MS8)
+- Fills the Kasir cart from an .xlsx file instead of adding items one by one: one file is one nota for one customer. Button "Impor Nota" (Upload icon) next to the search box; disabled while the cart has items (same "empty cart only" rule as resuming a held sale).
+- Template columns: `Customer`, `Nama Barang`, `Qty`, `Satuan`, `Harga Satuan`. `Customer` and `Harga Satuan` may be left blank per row (`POST sales/import-template` downloads it).
+- `POST sales/import-preview` reads the file and returns every row matched against the catalog, plus the resolved customer:
+  - `Nama Barang` matches an active product by exact name, ignoring case; no match -> "Barang tidak ditemukan."
+  - `Satuan` matches one of that product's active unit rows by exact name, ignoring case (any pyramid level, not only the primary unit); no match -> row error.
+  - `Qty` must be a positive integer; it is in the matched unit, converted to the stock unit by its factor.
+  - `Harga Satuan` is optional: blank uses the unit's current sell price; given, it must be an integer >= that unit's cost price (same rule as a cashier's manual price override, 6.1.1) or the row errors.
+  - `Customer`: the first non-blank value in the file is looked up by exact name (active customers only), ignoring case; blank means UMUM. The response reports whether it was found; an unmatched name does not block the import, the cart just stays UMUM until the cashier picks a customer manually.
+- The dialog shows every row with its match, letting the cashier edit `Qty` and `Harga Satuan` inline (re-validated client-side with the same rules, `validateSaleImportLine` in `packages/shared`) or remove a row; an unmatched product or unit cannot be fixed by editing, only removed.
+- "Masukkan ke Keranjang" adds every row with no errors to the cart as a line with that quantity and price (an explicit override, like a manually priced line), sets the resolved customer if one was found, and reports how many rows were skipped. The cashier then pays as usual.
+
 ### 6.2 Receipt
 - After payment: prompt "Simpan nota PDF?" — `Enter` = yes, `Esc` = skip.
 - Server generates the PDF (70 or 80 mm, setting) and saves it to the receipt folder (setting `receipt_folder`; default `%USERPROFILE%\Documents\TokoPodomoro\Nota\`). The file name follows 6.1.2, e.g. `TRX-011026-0001-BIMA.pdf`.
@@ -351,7 +363,7 @@ Sidebar layout on all pages except Kasir. Visual design and locked layouts: `ui-
 | Area | Pages / dialogs |
 |---|---|
 | Auth | Setup, Login, Lock, Recover PIN |
-| Kasir | Kasir screen; dialogs: Bayar, Kasbon, Transaksi Ditahan, Bayar Kasbon |
+| Kasir | Kasir screen; dialogs: Bayar, Kasbon, Transaksi Ditahan, Bayar Kasbon, Impor Nota |
 | Riwayat | Riwayat Transaksi |
 | Barang | Daftar, Kategori |
 | Stok | Stok Masuk, Penyesuaian, Opname, Riwayat |
@@ -473,6 +485,8 @@ Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier need
 - `POST sales/:id/receipt/open` (open saved PDF in default viewer), `POST receipts/open-folder`
 - `GET sales/:id/receipt.pdf` (download)
 - `POST sales/:id/void` (PIN, action `sale.void` on this sale) `{ reason: salah_input|pembeli_batal|lainnya, note? }` (note required for `lainnya`)
+- `POST sales/import-template` (MS8): downloads the Impor Nota .xlsx template.
+- `POST sales/import-preview` `{ fileName, contentBase64 }` (MS8; file travels base64-encoded in JSON, 5 MB limit) -> rows matched against the catalog, plus the resolved customer; see 6.1.5. Never writes anything; the cart is filled client-side from the result.
 
 ### Customers and kasbon
 - `GET customers` (q, status, page, limit; each with `balance`), `GET customers/:id`, `POST customers`, `PUT customers/:id` (name, phone, note, active), `GET customers/:id/ledger`

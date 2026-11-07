@@ -60,10 +60,12 @@ import {
   reserveSaleNumberResponseSchema,
   restoreResponseSchema,
   resumeHeldSaleResponseSchema,
+  type SaleImportRequest,
   type SalesQuery,
   type SetupRequest,
   type SuppliersQuery,
   type SupplierVoidRequest,
+  saleImportPreviewResponseSchema,
   saleResponseSchema,
   salesResponseSchema,
   settingsResponseSchema,
@@ -174,6 +176,9 @@ export const api = {
     ),
   heldDraftUrl: (id: string) => `/api/sales/held/${encodeURIComponent(id)}/receipt.pdf`,
   openReceiptFolder: () => apiRequest('POST', '/receipts/open-folder', null),
+  downloadSaleImportTemplate: () => apiDownload('/sales/import-template', 'POST'),
+  previewSaleImport: (body: SaleImportRequest) =>
+    apiRequest('POST', '/sales/import-preview', saleImportPreviewResponseSchema, body),
 
   listCustomers: (query: CustomersQuery) =>
     apiRequest('GET', `/customers?${toSearchParams(query)}`, customersResponseSchema),

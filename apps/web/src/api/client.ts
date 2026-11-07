@@ -76,12 +76,12 @@ export async function apiRequest<T>(
  * Downloads a file from /api (with the approval header, unlike a plain link) and hands it to
  * the browser to save under the server's file name.
  */
-export async function apiDownload(path: string): Promise<string> {
+export async function apiDownload(path: string, method: Method = 'GET'): Promise<string> {
   const headers: Record<string, string> = {};
   if (menuApprovalToken) headers[APPROVAL_HEADER] = menuApprovalToken;
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, { credentials: 'same-origin', headers });
+    res = await fetch(`/api${path}`, { method, credentials: 'same-origin', headers });
   } catch {
     throw new ApiRequestError(0, 'NETWORK_ERROR', NETWORK_MESSAGE);
   }
