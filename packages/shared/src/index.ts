@@ -7,6 +7,7 @@ export * from './dates';
 export * from './money';
 export * from './reports';
 export * from './rupiah';
+export * from './sale-import';
 export * from './sales';
 export * from './stock';
 export * from './suppliers';

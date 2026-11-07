@@ -77,6 +77,20 @@ export function findProductByCode(db: Executor, code: string): ProductWithCatego
   return row && flatten(row);
 }
 
+/** Exact name match, ignoring case; active products only (Impor Nota, MS8). */
+export function findActiveProductByName(
+  db: Executor,
+  name: string,
+): ProductWithCategory | undefined {
+  const row = db
+    .select(withCategory)
+    .from(products)
+    .innerJoin(categories, eq(categories.id, products.categoryId))
+    .where(and(sql`${products.name} = ${name} COLLATE NOCASE`, eq(products.active, true)))
+    .get();
+  return row && flatten(row);
+}
+
 export interface ProductSearch {
   /** Each word must appear in the code or the name. */
   words: string[];

@@ -25,6 +25,19 @@ export function findCustomerById(db: Executor, id: string): CustomerWithBalance 
   return row && flatten(row);
 }
 
+/** Exact name match, ignoring case; active customers only (Impor Nota, MS8). */
+export function findActiveCustomerByName(
+  db: Executor,
+  name: string,
+): CustomerWithBalance | undefined {
+  const row = db
+    .select(withBalance)
+    .from(customers)
+    .where(and(sql`${customers.name} = ${name} COLLATE NOCASE`, eq(customers.active, true)))
+    .get();
+  return row && flatten(row);
+}
+
 export interface CustomerSearch {
   words: string[];
   active?: boolean | undefined;

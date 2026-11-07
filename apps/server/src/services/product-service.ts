@@ -16,6 +16,7 @@ import { insertAudit } from '../repositories/audit-repository';
 import { findCategoryById } from '../repositories/categories-repository';
 import {
   deleteProductCascade,
+  findActiveProductByName,
   findProductByCode,
   findProductById,
   findProductsByIds,
@@ -206,6 +207,15 @@ export function getProductByCode(ctx: ServiceContext, code: string): Product {
     throw appErrors.productNotFound();
   }
   return toProducts(ctx.db, [row])[0] as Product;
+}
+
+/** Active product by exact name (ignoring case), for Impor Nota (MS8). */
+export function findActiveProductByExactName(
+  ctx: ServiceContext,
+  name: string,
+): Product | undefined {
+  const row = findActiveProductByName(ctx.db, name);
+  return row ? toProducts(ctx.db, [row])[0] : undefined;
 }
 
 /** Creates a product with its unit rows; initial stock becomes a stock adjustment. */

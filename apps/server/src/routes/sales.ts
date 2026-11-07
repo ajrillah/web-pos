@@ -8,8 +8,10 @@ import {
   type ReceiptSavedResponse,
   type ReserveSaleNumberResponse,
   type ResumeHeldSaleResponse,
+  type SaleImportPreviewResponse,
   type SaleResponse,
   type SalesResponse,
+  saleImportRequestSchema,
   salesQuerySchema,
   voidReasonText,
   voidRequestSchema,
@@ -25,6 +27,8 @@ import {
   openReceiptFolder,
   saveReceipt,
 } from '../services/receipt-service';
+import { buildSaleImportTemplate } from '../services/sale-import-file';
+import { previewSaleImport } from '../services/sale-import-service';
 import {
   createSale,
   deleteHeldSale,
@@ -39,6 +43,9 @@ import {
 } from '../services/sale-service';
 
 const idParamsSchema = z.object({ id: z.string().min(1) });
+
+/** The import file travels base64-encoded in JSON (5 MB file limit). */
+const SALE_IMPORT_BODY_LIMIT = 8 * 1024 * 1024;
 
 /** Sales, held sales, and receipts. Open to cashiers (voids arrive in Stage 5). */
 export const saleRoutes: FastifyPluginAsync<{ ctx: ServiceContext }> = async (app, { ctx }) => {
@@ -62,6 +69,20 @@ export const saleRoutes: FastifyPluginAsync<{ ctx: ServiceContext }> = async (ap
     '/sales',
     async (request): Promise<SalesResponse> =>
       searchSales(ctx, salesQuerySchema.parse(request.query)),
+  );
+
+  app.post('/sales/import-template', async (_request, reply) =>
+    reply
+      .header('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .header('content-disposition', 'attachment; filename="Template-Impor-Nota.xlsx"')
+      .send(await buildSaleImportTemplate()),
+  );
+
+  app.post(
+    '/sales/import-preview',
+    { bodyLimit: SALE_IMPORT_BODY_LIMIT },
+    async (request): Promise<SaleImportPreviewResponse> =>
+      previewSaleImport(ctx, saleImportRequestSchema.parse(request.body)),
   );
 
   app.get('/sales/held', async (): Promise<HeldSalesResponse> => ({ heldSales: listHeld(ctx) }));

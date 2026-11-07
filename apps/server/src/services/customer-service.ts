@@ -20,6 +20,7 @@ import {
   type CustomerPatch,
   type CustomerRow,
   type CustomerWithBalance,
+  findActiveCustomerByName,
   findCustomerById,
   insertCustomer,
   searchCustomers as searchCustomerRows,
@@ -49,6 +50,12 @@ function toCustomer(row: CustomerWithBalance): Customer {
 /** The customer with its balance, or undefined when it does not exist (held sales, sales). */
 export function findCustomer(db: Executor, id: string): Customer | undefined {
   const row = findCustomerById(db, id);
+  return row ? toCustomer(row) : undefined;
+}
+
+/** Active customer by exact name (ignoring case), for Impor Nota (MS8). */
+export function findActiveCustomerByExactName(db: Executor, name: string): Customer | undefined {
+  const row = findActiveCustomerByName(db, name);
   return row ? toCustomer(row) : undefined;
 }
 
