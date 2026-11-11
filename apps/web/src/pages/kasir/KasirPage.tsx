@@ -386,7 +386,9 @@ export function KasirPage() {
       <main className="flex min-h-0 flex-1 gap-5 px-6 pb-3">
         <section className="flex min-w-0 flex-1 flex-col gap-4">
           <div className="flex items-center gap-3">
-            <ProductSearch inputRef={searchRef} onPick={addProduct} />
+            <div className="min-w-0 flex-1">
+              <ProductSearch inputRef={searchRef} onPick={addProduct} />
+            </div>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

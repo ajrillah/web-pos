@@ -22,13 +22,14 @@ import { Kbd } from '../../components/ui/kbd';
 import { cn } from '../../lib/utils';
 import { CustomerPicker } from '../customers/CustomerPicker';
 
-type Step = 'customer' | 'total' | 'amount' | 'kasbon';
+type Step = 'total' | 'amount' | 'kasbon';
 
 /** Preset tunai buttons alongside "Uang pas". */
 const TUNAI_PRESETS = [50_000, 100_000, 200_000, 500_000];
 
 /**
- * Bayar (F8) as a sequential flow: pelanggan → total → jumlah. The jumlah step shows tunai,
+ * Bayar (F8) as a sequential flow: total → jumlah (the customer is picked on the Kasir total
+ * card, MS9; only the kasbon step still asks for one when none is set). The jumlah step shows tunai,
  * transfer, and QRIS fields at once so a sale can be split across methods; the sum must reach
  * the total or the shortfall becomes kasbon. Underpayment moves to the kasbon step, which shows
  * the shortfall and the customer's new balance (Enter confirms, Esc goes back). `saleId` stays
@@ -64,7 +65,7 @@ export function PayDialog({
   onTotalChanged: () => void;
   onClosed: () => void;
 }) {
-  const [step, setStep] = useState<Step>('customer');
+  const [step, setStep] = useState<Step>('total');
   const [cash, setCash] = useState<number | null>(null);
   const [transfer, setTransfer] = useState<number | null>(null);
   const [qris, setQris] = useState<number | null>(null);
@@ -81,7 +82,7 @@ export function PayDialog({
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run only when the dialog opens; existingNumber/onNumberReserved are read then, not watched afterward.
   useEffect(() => {
     if (open) {
-      setStep('customer');
+      setStep('total');
       setCash(null);
       setTransfer(null);
       setQris(null);
@@ -111,19 +112,15 @@ export function PayDialog({
   useEffect(() => {
     if (!open) return;
     const selector =
-      step === 'customer'
-        ? customer
-          ? '[data-step-focus]'
-          : '#customer-search'
-        : step === 'total'
-          ? '[data-step-focus]'
-          : step === 'amount'
-            ? isRefund
-              ? '[data-step-focus]'
-              : '#pay-cash'
-            : customer
-              ? '[data-step-focus]'
-              : '#customer-search';
+      step === 'total'
+        ? '[data-step-focus]'
+        : step === 'amount'
+          ? isRefund
+            ? '[data-step-focus]'
+            : '#pay-cash'
+          : customer
+            ? '[data-step-focus]'
+            : '#customer-search';
     const t = setTimeout(() => {
       document.querySelector<HTMLElement>(selector)?.focus();
     }, 0);
@@ -151,17 +148,12 @@ export function PayDialog({
 
   function back() {
     setError(null);
-    if (step === 'total') setStep('customer');
-    else if (step === 'amount') setStep('total');
+    if (step === 'amount') setStep('total');
     else if (step === 'kasbon') setStep('amount');
   }
 
   function next() {
     setError(null);
-    if (step === 'customer') {
-      setStep('total');
-      return;
-    }
     if (step === 'total') {
       setStep('amount');
       return;
@@ -228,7 +220,6 @@ export function PayDialog({
   }
 
   const stepLabel: Record<Step, string> = {
-    customer: 'Pelanggan',
     total: 'Total',
     amount: 'Jumlah',
     kasbon: 'Kasbon',
@@ -247,7 +238,7 @@ export function PayDialog({
       <DialogContent
         className="max-w-xl"
         onEscapeKeyDown={(e) => {
-          if (step !== 'customer') {
+          if (step !== 'total') {
             e.preventDefault();
             back();
           }
@@ -260,7 +251,6 @@ export function PayDialog({
         <DialogHeader>
           <DialogTitle>Bayar · {stepLabel[step]}</DialogTitle>
           <DialogDescription>
-            {step === 'customer' && 'Pilih pelanggan (opsional) atau lewati dengan Enter.'}
             {step === 'total' && 'Tekan Enter untuk melanjutkan ke jumlah pembayaran.'}
             {step === 'amount' &&
               (isRefund
@@ -271,49 +261,6 @@ export function PayDialog({
         </DialogHeader>
 
         <TotalCard total={total} shortfall={step === 'kasbon' ? shortfall : 0} />
-
-        {step === 'customer' && (
-          <form
-            onSubmit={(e: FormEvent) => {
-              e.preventDefault();
-              next();
-            }}
-            className="space-y-3"
-          >
-            {customer ? (
-              <div className="flex items-center justify-between rounded-[20px] bg-selected px-5 py-3">
-                <span>
-                  <span className="block font-semibold" data-testid="pay-customer">
-                    {customer.name}
-                  </span>
-                  {customer.balance > 0 && (
-                    <span className="block text-sm text-warning-foreground">
-                      Kasbon {formatRupiah(customer.balance)}
-                    </span>
-                  )}
-                </span>
-                <Button variant="ghost" size="sm" onClick={() => onCustomerChange(null)}>
-                  Ganti
-                </Button>
-              </div>
-            ) : (
-              <CustomerPicker onPick={onCustomerChange} autoFocus />
-            )}
-            <ErrorAlert message={error} />
-            <div className="flex justify-end gap-3">
-              <Button variant="secondary" type="button" onClick={onClose}>
-                Tutup <Kbd>Esc</Kbd>
-              </Button>
-              <Button
-                type="submit"
-                className="min-w-40"
-                data-step-focus={customer ? true : undefined}
-              >
-                {customer ? 'Lanjut' : 'Lewati'} <Kbd>Enter</Kbd>
-              </Button>
-            </div>
-          </form>
-        )}
 
         {step === 'total' && (
           <form
@@ -334,10 +281,10 @@ export function PayDialog({
               <span className="font-semibold text-foreground">{customer?.name ?? 'UMUM'}</span>
             </p>
             <div className="flex justify-end gap-3">
-              <Button variant="secondary" type="button" onClick={back}>
-                <ArrowLeft className="size-4" aria-hidden /> Kembali <Kbd>Esc</Kbd>
+              <Button variant="secondary" type="button" onClick={onClose}>
+                Tutup <Kbd>Esc</Kbd>
               </Button>
-              <Button type="submit" className="min-w-40" data-step-focus>
+              <Button type="submit" className="min-w-40" data-step-focus data-autofocus>
                 Lanjut <Kbd>Enter</Kbd>
               </Button>
             </div>
