@@ -1,6 +1,6 @@
 import { type SettingsResponse, updateSettingsRequestSchema } from '@toko-podomoro/shared';
 import type { FastifyPluginAsync } from 'fastify';
-import { currentActor, requireApproval, requireUser } from '../auth/session';
+import { currentActor, requireMenuApproval, requireUser } from '../auth/session';
 import type { ServiceContext } from '../services/context';
 import { getSettings, updateSettings } from '../services/settings-service';
 
@@ -14,7 +14,7 @@ export const settingsRoutes: FastifyPluginAsync<{ ctx: ServiceContext }> = async
 
   app.put(
     '/settings',
-    { preHandler: requireApproval(ctx.approvals, 'profil-toko') },
+    { preHandler: requireMenuApproval(ctx.approvals, 'profil-toko') },
     async (request): Promise<SettingsResponse> => {
       const input = updateSettingsRequestSchema.parse(request.body);
       return { settings: updateSettings(ctx, currentActor(request), input) };

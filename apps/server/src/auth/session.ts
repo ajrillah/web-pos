@@ -1,5 +1,5 @@
 import fastifyCookie from '@fastify/cookie';
-import { APPROVAL_HEADER, type ApprovalScope } from '@toko-podomoro/shared';
+import { APPROVAL_HEADER, type ApprovalScope, type MenuScope } from '@toko-podomoro/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { appErrors } from '../errors';
 import type { UserRow } from '../repositories/users-repository';
@@ -90,8 +90,28 @@ export function approvalFor(
 }
 
 /**
- * preHandler for PIN endpoints: owners pass; cashiers need a valid approval token for `scope`
- * (and the target from the route params, for action scopes that have one).
+ * preHandler for PIN menus (Laporan, Pengguna, Profil Toko, Cadangan Data): every user, owners
+ * included, needs a valid menu approval for `scope` (docs/design.md 5).
+ */
+export function requireMenuApproval(approvals: ApprovalStore, scope: MenuScope) {
+  return async (request: FastifyRequest): Promise<void> => {
+    await requireUser(request);
+    const header = request.headers[APPROVAL_HEADER];
+    const approval = approvals.check(
+      typeof header === 'string' ? header : undefined,
+      request.auth?.sessionId ?? '',
+      scope,
+    );
+    if (!approval) {
+      throw appErrors.ownerApprovalRequired();
+    }
+    request.approval = approval;
+  };
+}
+
+/**
+ * preHandler for PIN actions (voids, prices, categories, ...): owners pass; cashiers need a valid
+ * approval token for `scope` (and the target from the route params, for scopes that have one).
  */
 export function requireApproval(
   approvals: ApprovalStore,

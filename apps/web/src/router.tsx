@@ -206,7 +206,9 @@ export const router = createBrowserRouter([
                     path: 'data',
                     element: (
                       <OwnerOnly>
-                        <BackupPage />
+                        <OwnerPinGate scope="cadangan-data" title="Cadangan Data">
+                          <BackupPage />
+                        </OwnerPinGate>
                       </OwnerOnly>
                     ),
                   },

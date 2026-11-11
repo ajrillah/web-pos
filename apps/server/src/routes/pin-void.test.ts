@@ -156,8 +156,10 @@ describe('owner approval', () => {
     });
     expect(res.json()).toMatchObject({ ownerName: 'Pak Joko' });
     const grants = h.handle.sqlite
-      .prepare("select user_id, approved_by, action from audit_logs where entity = 'approval'")
-      .all();
+      .prepare(
+        "select user_id, approved_by, action from audit_logs where entity = 'approval' and user_id = ?",
+      )
+      .all(userIdOf(h, 'kasir1'));
     expect(grants).toEqual([
       { user_id: userIdOf(h, 'kasir1'), approved_by: userIdOf(h, 'pak'), action: 'grant' },
     ]);
@@ -306,10 +308,36 @@ describe('owner approval', () => {
     });
   });
 
-  it('is never needed by owners', async () => {
-    expect((await api('GET', '/api/users', ownerToken)).statusCode).toBe(200);
+  it('is needed by owners too on the PIN menus, with their own menu token', async () => {
+    const users = await api('GET', '/api/users', ownerToken);
+    expect(users.json().error.code).toBe('OWNER_APPROVAL_REQUIRED');
+    const settings = await api('PUT', '/api/settings', ownerToken, { storeName: 'Toko Sari' });
+    expect(settings.json().error.code).toBe('OWNER_APPROVAL_REQUIRED');
+
+    const pengguna = (await approve('pengguna', undefined, OWNER.pin, ownerToken)).json().token;
+    expect((await api('GET', '/api/users', ownerToken, undefined, pengguna)).statusCode).toBe(200);
+    // The Pengguna approval does not open Profil Toko.
+    const wrongMenu = await api('PUT', '/api/settings', ownerToken, { storeName: 'X' }, pengguna);
+    expect(wrongMenu.statusCode).toBe(403);
+    const toko = (await approve('profil-toko', undefined, OWNER.pin, ownerToken)).json().token;
     expect(
-      (await api('PUT', '/api/settings', ownerToken, { storeName: 'Toko Sari' })).statusCode,
+      (await api('PUT', '/api/settings', ownerToken, { storeName: 'Toko Sari' }, toko)).statusCode,
+    ).toBe(200);
+  });
+
+  it('is never needed by owners for actions (price, deactivation, categories)', async () => {
+    const body = asProductInput(beras);
+    const price = {
+      ...body,
+      units: (body.units as Record<string, unknown>[]).map((u) => ({ ...u, sellPrice: 72000 })),
+    };
+    expect((await api('PUT', `/api/products/${beras.id}`, ownerToken, price)).statusCode).toBe(200);
+    expect((await api('POST', '/api/categories', ownerToken, { name: 'Minuman' })).statusCode).toBe(
+      201,
+    );
+    expect(
+      (await api('PATCH', `/api/products/${beras.id}/active`, ownerToken, { active: false }))
+        .statusCode,
     ).toBe(200);
   });
 });
@@ -349,7 +377,8 @@ describe('settings', () => {
   });
 
   it('validates values', async () => {
-    const res = await api('PUT', '/api/settings', ownerToken, { autoLockMinutes: 0 });
+    const token = await approvalToken('profil-toko');
+    const res = await api('PUT', '/api/settings', cashierToken, { autoLockMinutes: 0 }, token);
     expect(res.json().error.code).toBe('VALIDATION_ERROR');
   });
 });

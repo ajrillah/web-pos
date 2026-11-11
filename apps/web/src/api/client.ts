@@ -102,7 +102,10 @@ export async function apiDownload(path: string, method: Method = 'GET'): Promise
   return fileName;
 }
 
-/** Sends a file as the raw request body (e.g. a backup .zip) and validates the JSON response. */
+/**
+ * Sends a file as the raw request body (e.g. a backup .zip), with the menu approval like
+ * `apiRequest`, and validates the JSON response.
+ */
 export async function apiUpload<T>(
   path: string,
   file: Blob,
@@ -114,7 +117,10 @@ export async function apiUpload<T>(
     res = await fetch(`/api${path}`, {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'content-type': contentType },
+      headers: {
+        'content-type': contentType,
+        ...(menuApprovalToken ? { [APPROVAL_HEADER]: menuApprovalToken } : {}),
+      },
       body: file,
     });
   } catch {

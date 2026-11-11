@@ -15,7 +15,7 @@ const labels = (items: MenuItem[]) =>
   items.map((i) => (i.requiresOwnerPin ? `${i.label} (PIN)` : i.label));
 
 describe('menuFor', () => {
-  it('gives owners the 8 sidebar items without PIN markers', () => {
+  it('gives owners the 8 sidebar items, with reports PIN-gated for them too', () => {
     expect(labels(menuFor('owner'))).toEqual([
       'Kasir',
       'Riwayat',
@@ -23,7 +23,7 @@ describe('menuFor', () => {
       'Stok',
       'Pelanggan',
       'Pemasok',
-      'Laporan',
+      'Laporan (PIN)',
       'Pengaturan',
     ]);
   });
@@ -56,13 +56,13 @@ describe('menuFor', () => {
 });
 
 describe('settingsTabsFor', () => {
-  it('marks user management and store settings as PIN-gated for cashiers', () => {
+  it('marks the admin tabs as PIN-gated for every role; Cadangan Data is owner-only', () => {
     expect(labels(settingsTabsFor('owner'))).toEqual([
-      'Pengguna',
-      'Profil Toko',
+      'Pengguna (PIN)',
+      'Profil Toko (PIN)',
       'Ubah PIN',
       'Profil Saya',
-      'Cadangan Data',
+      'Cadangan Data (PIN)',
     ]);
     expect(labels(settingsTabsFor('cashier'))).toEqual([
       'Pengguna (PIN)',
@@ -72,8 +72,8 @@ describe('settingsTabsFor', () => {
     ]);
   });
 
-  it('opens Pengaturan on the first tab the role can use', () => {
-    expect(settingsHomeFor('owner')).toBe('/pengaturan/pengguna');
+  it('opens Pengaturan on the first tab that needs no PIN', () => {
+    expect(settingsHomeFor('owner')).toBe('/pengaturan/ubah-pin');
     expect(settingsHomeFor('cashier')).toBe('/pengaturan/ubah-pin');
   });
 });
@@ -109,10 +109,13 @@ describe('stockTabsFor and supplierTabsFor', () => {
 });
 
 describe('requiresOwnerPin', () => {
-  it('applies only to cashiers on gated pages', () => {
+  it('applies to every role on gated pages', () => {
     expect(requiresOwnerPin('cashier', '/pengaturan/pengguna')).toBe(true);
-    expect(requiresOwnerPin('owner', '/pengaturan/pengguna')).toBe(false);
+    expect(requiresOwnerPin('owner', '/pengaturan/pengguna')).toBe(true);
+    expect(requiresOwnerPin('owner', '/pengaturan/data')).toBe(true);
+    expect(requiresOwnerPin('owner', '/laporan')).toBe(true);
     expect(requiresOwnerPin('cashier', '/pengaturan/ubah-pin')).toBe(false);
+    expect(requiresOwnerPin('owner', '/pengaturan/profil')).toBe(false);
     expect(requiresOwnerPin('cashier', '/laporan')).toBe(true);
   });
 });

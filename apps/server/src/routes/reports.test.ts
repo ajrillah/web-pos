@@ -16,6 +16,7 @@ import {
   login,
   OWNER,
   setupOwner,
+  withMenuApproval,
   withSession,
 } from '../testing/harness';
 
@@ -210,8 +211,19 @@ afterEach(async () => {
   await h.close();
 });
 
+// The owner inside Laporan: one menu approval per session (`at` logs in again).
+const laporan = new Map<string, Promise<Record<string, string>>>();
+const reportApi = async (path: string) => {
+  if (!laporan.has(ownerToken)) laporan.set(ownerToken, withMenuApproval(h, ownerToken, 'laporan'));
+  return h.app.inject({
+    method: 'GET',
+    url: `/api/reports/${path}`,
+    headers: (await laporan.get(ownerToken)) ?? {},
+  });
+};
+
 const report = async (path: string) => {
-  const res = await api('GET', `/api/reports/${path}`);
+  const res = await reportApi(path);
   if (res.statusCode !== 200) throw new Error(`report failed: ${res.statusCode} ${res.body}`);
   return res.json();
 };
@@ -530,6 +542,23 @@ describe('category snapshot', () => {
 });
 
 describe('report access and queries', () => {
+  it('needs the owner PIN (laporan menu) for owners too', async () => {
+    const refused = await api('GET', '/api/reports/summary');
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json().error.code).toBe('OWNER_APPROVAL_REQUIRED');
+    const exported = await api('GET', '/api/reports/summary/export?format=pdf');
+    expect(exported.json().error.code).toBe('OWNER_APPROVAL_REQUIRED');
+    // An approval for another menu does not open Laporan.
+    const other = await withMenuApproval(h, ownerToken, 'pengguna');
+    const wrongMenu = await h.app.inject({
+      method: 'GET',
+      url: '/api/reports/summary',
+      headers: other,
+    });
+    expect(wrongMenu.json().error.code).toBe('OWNER_APPROVAL_REQUIRED');
+    expect((await reportApi('summary')).statusCode).toBe(200);
+  });
+
   it('needs the owner PIN (laporan menu) for cashiers', async () => {
     const { token } = await activeCashier(h, ownerToken);
     const refused = await api('GET', '/api/reports/summary', undefined, token);
@@ -556,14 +585,15 @@ describe('report access and queries', () => {
     expect(descriptions).toContain(
       'PIN salah pada persetujuan pemilik (membuka Laporan) untuk Rina',
     );
-    const granted = activity.rows.find((a: { action: string }) => a.action === 'grant');
+    const granted = activity.rows.find(
+      (a: { action: string; userName: string }) => a.action === 'grant' && a.userName === 'Rina',
+    );
     expect(granted).toMatchObject({ userName: 'Rina', approvedByName: 'Bu Sari' });
   });
 
   it('refuses a category filter on non-product reports, bad periods, and unknown types', async () => {
     const id = await categoryId('Rokok');
-    const code = async (path: string) =>
-      (await api('GET', `/api/reports/${path}`)).json().error?.code;
+    const code = async (path: string) => (await reportApi(path)).json().error?.code;
     expect(await code(`cash?categoryId=${id}`)).toBe('VALIDATION_ERROR');
     expect(await code(`summary?categoryId=${id}`)).toBe('VALIDATION_ERROR');
     expect(await code(`debts?categoryId=${id}`)).toBe('VALIDATION_ERROR');
@@ -582,7 +612,7 @@ describe('report access and queries', () => {
 
 describe('report exports', () => {
   it('saves a PDF with the report', async () => {
-    const res = await api('GET', `/api/reports/summary/export?format=pdf&${PERIOD}`);
+    const res = await reportApi(`summary/export?format=pdf&${PERIOD}`);
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('application/pdf');
     expect(res.headers['content-disposition']).toBe(
@@ -605,14 +635,14 @@ describe('report exports', () => {
       'activity',
     ]) {
       for (const format of ['pdf', 'xlsx']) {
-        const res = await api('GET', `/api/reports/${type}/export?format=${format}`);
+        const res = await reportApi(`${type}/export?format=${format}`);
         expect(res.statusCode, `${type} ${format}`).toBe(200);
       }
     }
   });
 
   it('writes numbers into Excel cells', async () => {
-    const res = await api('GET', `/api/reports/categories/export?format=xlsx&${PERIOD}`);
+    const res = await reportApi(`categories/export?format=xlsx&${PERIOD}`);
     expect(res.headers['content-disposition']).toContain(
       'Laporan-categories-2026-10-20_2026-10-21.xlsx',
     );
@@ -643,10 +673,10 @@ describe('report exports', () => {
   });
 
   it('refuses an unknown format and a category on a cash export', async () => {
-    const bad = await api('GET', '/api/reports/summary/export?format=csv');
+    const bad = await reportApi('summary/export?format=csv');
     expect(bad.json().error.code).toBe('VALIDATION_ERROR');
     const id = await categoryId('Rokok');
-    const cat = await api('GET', `/api/reports/cash/export?format=pdf&categoryId=${id}`);
+    const cat = await reportApi(`cash/export?format=pdf&categoryId=${id}`);
     expect(cat.json().error.code).toBe('VALIDATION_ERROR');
   });
 });

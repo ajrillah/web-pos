@@ -1,18 +1,22 @@
 import type { RestoreResponse } from '@toko-podomoro/shared';
 import type { FastifyPluginAsync } from 'fastify';
-import { requireOwner } from '../auth/session';
+import { requireMenuApproval, requireOwner } from '../auth/session';
 import { createBackup, prepareRestore, type SystemContext } from '../services/backup-service';
 import type { ServiceContext } from '../services/context';
 
 /** Restore uploads the backup zip as the raw request body. */
 const RESTORE_BODY_LIMIT = 1024 * 1024 * 1024;
 
-/** Cadangkan / Pulihkan Data: owners only (no approval token for cashiers). */
+/**
+ * Cadangkan / Pulihkan Data: owner sessions only (no approval lets a cashier in), and the owner
+ * must also hold a `cadangan-data` menu approval.
+ */
 export const backupRoutes: FastifyPluginAsync<{
   ctx: ServiceContext;
   system: SystemContext;
 }> = async (app, { ctx, system }) => {
   app.addHook('preHandler', requireOwner);
+  app.addHook('preHandler', requireMenuApproval(ctx.approvals, 'cadangan-data'));
   app.addContentTypeParser(
     ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'],
     { parseAs: 'buffer', bodyLimit: RESTORE_BODY_LIMIT },

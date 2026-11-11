@@ -9,8 +9,8 @@ import {
   createHarness,
   createProductAs,
   type Harness,
-  OWNER,
   setupOwner,
+  withMenuApproval,
   withSession,
 } from '../testing/harness';
 
@@ -44,18 +44,19 @@ const codes = () =>
     h.handle.sqlite.prepare('select code from products order by code').all() as { code: string }[]
   ).map((r) => r.code);
 
-const backup = (token = ownerToken, approval?: string) =>
-  h.app.inject({
-    method: 'GET',
-    url: '/api/backup',
-    headers: { ...withSession(token), ...(approval ? { 'x-approval-token': approval } : {}) },
-  });
+type Headers = Record<string, string>;
 
-const restore = (zip: Uint8Array, token = ownerToken) =>
+/** The owner inside Cadangan Data: session plus the menu approval. */
+const ownerHeaders = () => withMenuApproval(h, ownerToken, 'cadangan-data');
+
+const backup = async (headers?: Headers) =>
+  h.app.inject({ method: 'GET', url: '/api/backup', headers: headers ?? (await ownerHeaders()) });
+
+const restore = async (zip: Uint8Array, headers?: Headers) =>
   h.app.inject({
     method: 'POST',
     url: '/api/restore',
-    headers: { ...withSession(token), 'content-type': 'application/zip' },
+    headers: { ...(headers ?? (await ownerHeaders())), 'content-type': 'application/zip' },
     payload: Buffer.from(zip),
   });
 
@@ -94,22 +95,30 @@ describe('GET /api/backup', () => {
 
   it('is for owners only; an owner approval does not let a cashier in', async () => {
     const { token: cashierToken } = await activeCashier(h, ownerToken);
-    const approve = await h.app.inject({
-      method: 'POST',
-      url: '/api/auth/approve',
-      headers: withSession(cashierToken),
-      payload: { pin: OWNER.pin, scope: 'laporan' },
-    });
     for (const res of [
-      await backup(cashierToken),
-      await backup(cashierToken, approve.json().token),
-      await restore(new Uint8Array([1]), cashierToken),
+      await backup(withSession(cashierToken)),
+      await backup(await withMenuApproval(h, cashierToken, 'cadangan-data')),
+      await backup(await withMenuApproval(h, cashierToken, 'laporan')),
+      await restore(new Uint8Array([1]), withSession(cashierToken)),
+      await restore(new Uint8Array([1]), await withMenuApproval(h, cashierToken, 'cadangan-data')),
     ]) {
       expect(res.statusCode).toBe(403);
       expect(res.json().error.code).toBe('OWNER_ONLY');
     }
     const anonymous = await h.app.inject({ method: 'GET', url: '/api/backup' });
     expect(anonymous.statusCode).toBe(401);
+  });
+
+  it('asks owners for the owner PIN too (cadangan-data menu)', async () => {
+    for (const res of [
+      await backup(withSession(ownerToken)),
+      await backup(await withMenuApproval(h, ownerToken, 'laporan')),
+      await restore(new Uint8Array([1]), withSession(ownerToken)),
+    ]) {
+      expect(res.statusCode).toBe(403);
+      expect(res.json().error.code).toBe('OWNER_APPROVAL_REQUIRED');
+    }
+    expect(h.restarts).toHaveLength(0);
   });
 });
 

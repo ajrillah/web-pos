@@ -125,7 +125,8 @@ Target: desktop only, minimum 1366x768. Nothing may require horizontal scrolling
 - Sidebar 232px with 8 items: Kasir `F1`, Riwayat `F6`, Barang `F3`, Stok `F4`, Pelanggan `F5`, Pemasok, Laporan, Pengaturan.
 - Sidebar bottom: user card + Keluar.
 - Avatar (MS9): a circle showing the user's profile picture (`object-cover`), or the initial of their name in `primary` on `primary-soft` when they have none. One `Avatar` component, used at 36px in the Kasir top bar, 40px in the sidebar user card, 56px on login tiles and the lock screen, and 96px on Profil Saya.
-- PIN-gated items show a gold "PIN" hint for cashiers.
+- PIN-gated items (Laporan; Pengaturan > Pengguna, Profil Toko, Cadangan Data) show a gold "PIN" hint for every user, owners included.
+- Pengaturan opens on Ubah PIN, the first tab that needs no PIN.
 - Sub-pages are tabs above the content (e.g. Pengaturan: Pengguna, Profil Toko, Ubah PIN, Profil Saya, Cadangan Data (owners only); Barang: Daftar, Kategori).
 - Pengaturan > Profil Saya (MS9): one card with the 96px avatar beside the name and role, an "Unggah foto" / "Ganti foto" primary button, and an outline "Hapus foto" button once a picture is set.
 - Pengaturan shows the app version in a muted footer below the tab content.
@@ -134,7 +135,7 @@ Target: desktop only, minimum 1366x768. Nothing may require horizontal scrolling
 ### Login and lock
 - Login: user tiles (`GET auth/users`: id, display name, role of active users; no usernames) + 6-digit PIN pad; the keyboard also types digits; the sixth digit submits. One user skips the tiles.
 - Lock screen (Ctrl+L, idle, or the Kunci buttons): same user only, with "Ganti pengguna" (logout).
-- Owner approval: the same PIN pad in a dialog ("Persetujuan pemilik"); cashiers see it when an action or PIN menu needs the owner.
+- Owner approval: the same PIN pad in a dialog ("Persetujuan pemilik"); every user sees it when opening a PIN menu (owners too); cashiers also see it when an action needs the owner.
 
 ### Dialogs
 - Centered, dim overlay (`foreground` at 40%), `rounded-card`.

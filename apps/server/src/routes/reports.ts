@@ -1,7 +1,7 @@
 import { exportFormatSchema, reportTypeSchema } from '@toko-podomoro/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { requireApproval } from '../auth/session';
+import { requireMenuApproval } from '../auth/session';
 import type { ServiceContext } from '../services/context';
 import { exportReport } from '../services/report-export-service';
 import { reportBuilders } from '../services/report-service';
@@ -9,9 +9,9 @@ import { reportBuilders } from '../services/report-service';
 const typeParamsSchema = z.object({ type: reportTypeSchema });
 const queryObject = z.record(z.string(), z.unknown());
 
-/** Laporan: owner PIN menu (`laporan`) for cashiers; owners open it directly. */
+/** Laporan: owner PIN menu (`laporan`) for every user, owners included. */
 export const reportRoutes: FastifyPluginAsync<{ ctx: ServiceContext }> = async (app, { ctx }) => {
-  app.addHook('preHandler', requireApproval(ctx.approvals, 'laporan'));
+  app.addHook('preHandler', requireMenuApproval(ctx.approvals, 'laporan'));
 
   app.get('/reports/:type', async (request) => {
     const { type } = typeParamsSchema.parse(request.params);

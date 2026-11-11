@@ -1,7 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Product, UpdateProductRequest } from '@toko-podomoro/shared';
+import {
+  APPROVAL_HEADER,
+  type MenuScope,
+  type Product,
+  type UpdateProductRequest,
+} from '@toko-podomoro/shared';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp } from '../app';
 import { SESSION_COOKIE } from '../auth/session';
@@ -105,6 +110,28 @@ export async function setupOwner(h: Harness): Promise<{ token: string; recoveryC
   return { token: sessionCookie(res), recoveryCode: res.json().recoveryCode };
 }
 
+/**
+ * Session headers plus a fresh menu approval for `scope`, granted with an owner's PIN (the setup
+ * owner's unless given). PIN menus need one from every user, owners included.
+ */
+export async function withMenuApproval(
+  h: Harness,
+  token: string,
+  scope: MenuScope,
+  owner: { username: string; pin: string } = OWNER,
+): Promise<Record<string, string>> {
+  const res = await h.app.inject({
+    method: 'POST',
+    url: '/api/auth/approve',
+    headers: withSession(token),
+    payload: { pin: owner.pin, scope, ownerId: userIdOf(h, owner.username) },
+  });
+  if (res.statusCode !== 200) {
+    throw new Error(`menu approval failed: ${res.statusCode} ${res.body}`);
+  }
+  return { ...withSession(token), [APPROVAL_HEADER]: res.json().token };
+}
+
 /** The id of the user with this username (login tiles identify users by id). */
 export function userIdOf(h: Harness, username: string): string {
   const row = h.handle.sqlite.prepare('select id from users where username = ?').get(username) as
@@ -131,7 +158,7 @@ export async function createUserAs(
   const res = await h.app.inject({
     method: 'POST',
     url: '/api/users',
-    headers: withSession(ownerToken),
+    headers: await withMenuApproval(h, ownerToken, 'pengguna'),
     payload: user,
   });
   if (res.statusCode !== 201) {

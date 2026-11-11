@@ -5,7 +5,7 @@ export interface MenuItem {
   path: string;
   /** Function-key hint shown next to the item (wired in Stage 3; see docs/design.md section 8). */
   shortcut?: string;
-  /** Cashiers need owner approval (PIN) to open this page. */
+  /** Opening this page needs owner approval (PIN), for every role. */
   requiresOwnerPin: boolean;
 }
 
@@ -36,7 +36,7 @@ const settingsTabs: MenuEntry[] = [
   { label: 'Profil Toko', path: '/pengaturan/toko', ownerPin: true },
   { label: 'Ubah PIN', path: '/pengaturan/ubah-pin' },
   { label: 'Profil Saya', path: '/pengaturan/profil' },
-  { label: 'Cadangan Data', path: '/pengaturan/data', ownerOnly: true },
+  { label: 'Cadangan Data', path: '/pengaturan/data', ownerPin: true, ownerOnly: true },
 ];
 
 // Sub-pages of Barang. Kategori is readable by everyone; changing categories needs owner PIN.
@@ -72,11 +72,11 @@ function forRole(entries: MenuEntry[], role: Role): MenuItem[] {
     .filter((entry) => !entry.ownerOnly || role === 'owner')
     .map(({ ownerPin = false, ownerOnly: _ownerOnly, ...entry }) => ({
       ...entry,
-      requiresOwnerPin: ownerPin && role === 'cashier',
+      requiresOwnerPin: ownerPin,
     }));
 }
 
-/** Sidebar menu for a role: owners open everything directly; cashiers see PIN-gated items marked. */
+/** Sidebar menu for a role, with PIN-gated items marked (owners need the PIN too). */
 export function menuFor(role: Role): MenuItem[] {
   return forRole(sidebar, role);
 }
@@ -111,7 +111,7 @@ export function settingsHomeFor(role: Role): string {
   return settingsTabsFor(role).find((tab) => !tab.requiresOwnerPin)?.path ?? '/pengaturan/ubah-pin';
 }
 
-/** Whether this role needs owner approval for the page at `path`. */
+/** Whether the page at `path` needs owner approval. */
 export function requiresOwnerPin(role: Role, path: string): boolean {
   return [...menuFor(role), ...settingsTabsFor(role), ...productTabsFor(role)].some(
     (item) => item.path === path && item.requiresOwnerPin,

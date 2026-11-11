@@ -10,6 +10,7 @@ import {
   sessionCookie,
   setupOwner,
   userIdOf,
+  withMenuApproval,
   withSession,
 } from '../testing/harness';
 
@@ -103,7 +104,7 @@ describe('login and logout', () => {
     await h.app.inject({
       method: 'PUT',
       url: `/api/users/${userIdOf(h, 'kasir2')}`,
-      headers: withSession(token),
+      headers: await withMenuApproval(h, token, 'pengguna'),
       payload: { active: false },
     });
     const res = await h.app.inject({ method: 'GET', url: '/api/auth/users' });
@@ -252,7 +253,10 @@ describe('must_change_pin', () => {
     const allowed = await h.app.inject({
       method: 'GET',
       url: '/api/users',
-      headers: withSession(token),
+      headers: await withMenuApproval(h, token, 'pengguna', {
+        username: 'pemilik2',
+        pin: '444444',
+      }),
     });
     expect(allowed.statusCode).toBe(200);
   });

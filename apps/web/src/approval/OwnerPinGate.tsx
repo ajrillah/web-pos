@@ -3,14 +3,14 @@ import { Lock } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { setMenuApprovalToken } from '../api/client';
 import { api } from '../api/endpoints';
-import { useCurrentUser } from '../auth/AuthProvider';
 import { Button } from '../components/ui/button';
 import { PageHeader } from '../layout/PageHeader';
 import { useApproval } from './ApprovalProvider';
 
 /**
- * PIN menu (Laporan, Pengguna, Profil Toko). Owners pass. Cashiers get the owner PIN dialog;
- * the menu token is sent with every request while the page is open and released on leaving.
+ * PIN menu (Laporan, Pengguna, Profil Toko, Cadangan Data). Every user, owners included, gets
+ * the owner PIN dialog; the menu token is sent with every request while the page is open and
+ * released on leaving.
  */
 export function OwnerPinGate({
   scope,
@@ -21,23 +21,16 @@ export function OwnerPinGate({
   title: string;
   children: ReactNode;
 }) {
-  const user = useCurrentUser();
   // Each attempt is a fresh gate, so "Minta persetujuan pemilik" asks again after a cancel.
   const [attempt, setAttempt] = useState(0);
-  if (user.role === 'owner') return children;
   return (
-    <CashierMenuGate
-      key={attempt}
-      scope={scope}
-      title={title}
-      onRetry={() => setAttempt((n) => n + 1)}
-    >
+    <MenuGate key={attempt} scope={scope} title={title} onRetry={() => setAttempt((n) => n + 1)}>
       {children}
-    </CashierMenuGate>
+    </MenuGate>
   );
 }
 
-function CashierMenuGate({
+function MenuGate({
   scope,
   title,
   onRetry,

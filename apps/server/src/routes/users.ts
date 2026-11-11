@@ -6,15 +6,15 @@ import {
 } from '@toko-podomoro/shared';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { currentActor, requireApproval } from '../auth/session';
+import { currentActor, requireMenuApproval } from '../auth/session';
 import type { ServiceContext } from '../services/context';
 import { createUser, listAllUsers, updateUserById } from '../services/user-service';
 
 const idParamsSchema = z.object({ id: z.string().min(1) });
 
 export const userRoutes: FastifyPluginAsync<{ ctx: ServiceContext }> = async (app, { ctx }) => {
-  // Pengguna is a PIN menu: cashiers need a menu approval.
-  app.addHook('preHandler', requireApproval(ctx.approvals, 'pengguna'));
+  // Pengguna is a PIN menu: every user, owners included, needs a menu approval.
+  app.addHook('preHandler', requireMenuApproval(ctx.approvals, 'pengguna'));
 
   app.get('/users', async (): Promise<UsersResponse> => ({ users: listAllUsers(ctx) }));
 

@@ -11,6 +11,7 @@ import {
   login,
   serviceContext,
   setupOwner,
+  withMenuApproval,
   withSession,
 } from '../testing/harness';
 
@@ -26,8 +27,11 @@ afterEach(async () => {
   await h.close();
 });
 
-const put = (token: string, id: string, payload: object) =>
-  h.app.inject({ method: 'PUT', url: `/api/users/${id}`, headers: withSession(token), payload });
+/** A user inside Pengaturan > Pengguna: session plus the menu approval. */
+const inMenu = (token: string) => withMenuApproval(h, token, 'pengguna');
+
+const put = async (token: string, id: string, payload: object) =>
+  h.app.inject({ method: 'PUT', url: `/api/users/${id}`, headers: await inMenu(token), payload });
 
 const me = (token: string) =>
   h.app.inject({ method: 'GET', url: '/api/auth/me', headers: withSession(token) });
@@ -40,18 +44,34 @@ describe('access', () => {
     expect(res.statusCode).toBe(401);
   });
 
-  it('refuses cashiers until owner approval exists', async () => {
+  it('refuses every user, owners included, until owner approval exists', async () => {
     const { token } = await activeCashier();
-    const res = await h.app.inject({
+    for (const session of [token, ownerToken]) {
+      const res = await h.app.inject({
+        method: 'GET',
+        url: '/api/users',
+        headers: withSession(session),
+      });
+      expect(res.statusCode).toBe(403);
+      expect(res.json().error).toEqual({
+        code: 'OWNER_APPROVAL_REQUIRED',
+        message: 'Tindakan ini memerlukan persetujuan pemilik.',
+      });
+    }
+    const create = await h.app.inject({
+      method: 'POST',
+      url: '/api/users',
+      headers: withSession(ownerToken),
+      payload: { ...CASHIER, username: 'kasir2' },
+    });
+    expect(create.json().error.code).toBe('OWNER_APPROVAL_REQUIRED');
+    // An approval for another menu does not open Pengguna.
+    const wrongMenu = await h.app.inject({
       method: 'GET',
       url: '/api/users',
-      headers: withSession(token),
+      headers: await withMenuApproval(h, ownerToken, 'laporan'),
     });
-    expect(res.statusCode).toBe(403);
-    expect(res.json().error).toEqual({
-      code: 'OWNER_APPROVAL_REQUIRED',
-      message: 'Tindakan ini memerlukan persetujuan pemilik.',
-    });
+    expect(wrongMenu.json().error.code).toBe('OWNER_APPROVAL_REQUIRED');
   });
 });
 
@@ -60,7 +80,7 @@ describe('create and list', () => {
     const res = await h.app.inject({
       method: 'POST',
       url: '/api/users',
-      headers: withSession(ownerToken),
+      headers: await inMenu(ownerToken),
       payload: CASHIER,
     });
     expect(res.statusCode).toBe(201);
@@ -74,7 +94,7 @@ describe('create and list', () => {
     const list = await h.app.inject({
       method: 'GET',
       url: '/api/users',
-      headers: withSession(ownerToken),
+      headers: await inMenu(ownerToken),
     });
     expect(list.json().users.map((u: { username: string }) => u.username)).toEqual([
       'pemilik',
@@ -87,7 +107,7 @@ describe('create and list', () => {
     const res = await h.app.inject({
       method: 'POST',
       url: '/api/users',
-      headers: withSession(ownerToken),
+      headers: await inMenu(ownerToken),
       payload: { ...CASHIER, username: 'KASIR1' },
     });
     expect(res.statusCode).toBe(409);
@@ -177,7 +197,10 @@ describe('audit log', () => {
     const { id } = await activeCashier();
     await put(ownerToken, id, { name: 'Rina Wati' });
     await put(ownerToken, id, { pin: '909090' });
-    const rows = h.handle.db.select().from(auditLogs).all();
+    // Opening the Pengguna menu is logged too, under `approval`.
+    const all = h.handle.db.select().from(auditLogs).all();
+    expect(all.some((r) => r.entity === 'approval' && r.action === 'grant')).toBe(true);
+    const rows = all.filter((r) => r.entity !== 'approval');
     expect(rows.map((r) => r.action)).toEqual([
       'setup',
       'create',
@@ -190,7 +213,8 @@ describe('audit log', () => {
     expect(rows.find((r) => r.action === 'update')).toMatchObject({
       userId: owner?.id,
       entityId: id,
-      approvedBy: null,
+      // The owner PIN that opened the menu.
+      approvedBy: owner?.id,
     });
     const text = JSON.stringify(rows);
     expect(text).not.toContain('scrypt');

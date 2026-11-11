@@ -164,15 +164,16 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
   - A new owner's recovery code is issued when they set their own PIN (response of `PUT auth/me/pin`), so the creating owner never sees it. Until then that owner has no recovery code.
 - Username and role are fixed at creation. Name, active flag, and (cashiers only) PIN are editable.
 - Deactivating a user or resetting their PIN ends their open sessions.
-- Cashiers without a valid approval token get 403 `OWNER_APPROVAL_REQUIRED`; the UI then opens the owner PIN dialog and retries.
+- A request that needs owner approval and carries no valid approval token gets 403 `OWNER_APPROVAL_REQUIRED`; the UI then opens the owner PIN dialog and retries.
 - Hashing: PINs and recovery codes are stored as salted scrypt hashes; session tokens (256-bit random) as SHA-256 hashes. Cookie `toko_session`: httpOnly, `SameSite=Strict`, path `/`.
 - Owner approval:
-  - Owner logged in directly needs no approval token.
-  - Cashier obtains owner approval by entering an owner PIN (`POST auth/approve`) -> short-lived token kept in server memory, sent as `X-Approval-Token`.
+  - Approval is obtained by entering an owner PIN (`POST auth/approve`) -> short-lived token kept in server memory, sent as `X-Approval-Token`.
+  - Actions (voids, product price changes, product deactivation and deletion, category changes, product import): an owner logged in directly needs no approval token; a cashier needs an action token.
+  - PIN menus (Laporan, Pengaturan > Pengguna, Pengaturan > Profil Toko, Pengaturan > Cadangan Data): every user needs a menu-access token, owners included. A logged-in owner enters an owner PIN again to open them; there is no owner shortcut, in the UI or on the server. Pengaturan > Ubah PIN and Profil Saya need no approval.
   - With exactly one active owner, the dialog asks only for the PIN. With more than one, it first shows owner tiles; the PIN is then checked against the chosen owner only (`ownerId` in the request; required when several owners are active). The approving owner is recorded as `approved_by`.
-  - Tokens are bound to the cashier's session and to one scope; lost on server restart.
+  - Tokens are bound to the requesting user's session and to one scope; lost on server restart.
   - Action tokens (voids, product price changes, product deactivation, category changes) are single-use, tied to their target (sale, payment, product) when there is one, and expire after 5 minutes if unused. A token is spent only when the action succeeds.
-  - Menu-access tokens (Laporan, Pengguna, Profil Toko) last while the cashier stays in that menu, at most 15 minutes. Leaving the menu (the page releases the token), locking the screen, or logging out invalidates them.
+  - Menu-access tokens (scopes `laporan`, `pengguna`, `profil-toko`, `cadangan-data`) last while the user stays in that menu, at most 15 minutes. Leaving the menu (the page releases the token), locking the screen, or logging out invalidates them.
   - Every granted approval is audit-logged (entity `approval`), and the approved action's own audit row carries `approved_by`.
 - Failed PIN attempts (login, unlock, approval) are audit-logged with the user, time, and intended action (entity `auth`, action `failed_pin`). No lockout. They appear in the activity report (Stage 8).
 - Auto-lock after idle (`auto_lock_minutes`, default 5) and quick lock with `Ctrl+L`.
@@ -180,8 +181,9 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
   - Lock screen unlocks only for the same user.
   - "Ganti pengguna" ends the session and goes to the login page.
 - No lockout on wrong PIN.
-- Backup and restore are owner only (section 11.4); no approval lets a cashier use them.
-- Cashier needs owner PIN for: all voids, reports, user management, store settings, product price changes, product deactivation and permanent deletion (6.5), category management. Everything else is open.
+- Backup and restore are owner only (section 11.4); no approval lets a cashier use them. The owner still enters the owner PIN to open Cadangan Data.
+- Every user, owners included, needs the owner PIN to open: reports, user management, store settings, backup and restore (owners only).
+- Cashier also needs owner PIN for: all voids, product price changes, product deactivation and permanent deletion (6.5), category management. Everything else is open.
 
 ## 6. Features
 
@@ -383,8 +385,8 @@ Sidebar layout on all pages except Kasir. Visual design and locked layouts: `ui-
 | Stok | Stok Masuk, Penyesuaian, Opname, Riwayat |
 | Pelanggan | Daftar, Kartu Piutang, Daftar Piutang |
 | Pemasok | Daftar, Kartu Hutang, Daftar Hutang |
-| Laporan | Reports (owner PIN) |
-| Pengaturan | Pengguna (PIN); Profil Toko, pembulatan, lebar nota, folder nota (PIN); Ubah PIN; Profil Saya (foto profil); Cadangan Data (owner only, hidden from cashiers); app version in the footer |
+| Laporan | Reports (owner PIN, all users) |
+| Pengaturan | Pengguna (PIN); Profil Toko, pembulatan, lebar nota, folder nota (PIN); Ubah PIN; Profil Saya (foto profil); Cadangan Data (owner only, PIN, hidden from cashiers); app version in the footer |
 
 ## 8. Keyboard shortcuts
 
@@ -461,7 +463,7 @@ Port is not a setting; it lives in the config file.
 
 ## 10. API
 
-Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier needs `X-Approval-Token`.
+Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier needs `X-Approval-Token`. **(PIN menu)** = every user needs the menu's `X-Approval-Token`, owners included.
 
 ### Health
 - `GET health` -> `{ status: "ok", version }`. No auth. Used by the web app and, later, the launcher to detect a running server.
@@ -473,10 +475,10 @@ Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier need
 - `GET auth/me` -> `{ user, locked }`, `PUT auth/me/pin`
 - `PUT auth/me/avatar` `{ avatar: <data URL> | null }` -> `{ user }` (MS9): sets or removes the caller's own profile picture; see 6.9.
 - `POST auth/lock`, `POST auth/unlock` `{ pin }` (same user)
-- `POST auth/approve` `{ pin, scope, targetId?, ownerId? }` -> `{ token, expiresAt, ownerName }` (`ownerId` required when several owners are active); scopes: actions `sale.void`, `payment.void`, `product.price`, `product.deactivate`, `product.delete`, `category.manage`, `purchase.void`, `purchase.cost`, `supplier-payment.void`; menus `laporan`, `pengguna`, `profil-toko`
+- `POST auth/approve` `{ pin, scope, targetId?, ownerId? }` -> `{ token, expiresAt, ownerName }` (`ownerId` required when several owners are active); scopes: actions `sale.void`, `payment.void`, `product.price`, `product.deactivate`, `product.delete`, `category.manage`, `purchase.void`, `purchase.cost`, `supplier-payment.void`; menus `laporan`, `pengguna`, `profil-toko`, `cadangan-data`
 - `POST auth/approve/release` `{ token }` (leaving a PIN menu)
 
-### Users (PIN)
+### Users (PIN menu `pengguna`)
 - `GET users`, `POST users`, `PUT users/:id`
 - `PUT users/:id` accepts `name`, `active`, and `pin` (temporary PIN; cashier targets only).
 
@@ -523,8 +525,8 @@ Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier need
 - `GET stock-opname` (status), `POST stock-opname` `{ categoryId }` (start), `GET stock-opname/:id`, `PUT stock-opname/:id/items` `{ items: [{ productId, countedQty | null }] }`, `POST stock-opname/:id/complete` -> `{ opname, warnings }`, `POST stock-opname/:id/cancel`
 - `GET stock-movements` (productId, type, from, to, page, limit; newest first, each with the product's `balanceAfter`)
 
-### Reports (PIN)
-- All need the `laporan` menu approval for cashiers.
+### Reports (PIN menu `laporan`)
+- All need the `laporan` menu approval, for owners and cashiers alike.
 - `GET reports/summary`, `reports/categories`, `reports/products`, `reports/stock-value`, `reports/cash`, `reports/debts`, `reports/losses`, `reports/activity`
   - Dated reports (summary, categories, products, cash, losses, activity) take `from`, `to` (local days, default today, at most 366 days; 400 `INVALID_PERIOD` / `PERIOD_TOO_LONG`). `stock-value` and `debts` are a snapshot of now.
   - `categoryId` only on categories, products, stock-value, losses; any other report refuses it (400 `VALIDATION_ERROR`). `products` takes `limit` (default 20); `activity` takes `page`, `limit`.
@@ -534,8 +536,8 @@ Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier need
 - `GET settings` (any user), `PUT settings` (PIN menu `profil-toko`; only sent fields change; each changed key audit-logged)
 - Defaults until set: `store_name` "TOKO PODOMORO", `rounding` `none`, `receipt_width` `70`, `receipt_footer` "Terima kasih atas kunjungan Anda", `auto_lock_minutes` 5.
 
-### Backup and restore (owner only)
-- Owner session required; cashiers get 403 `OWNER_ONLY` (no approval token can stand in). Rules in 11.4.
+### Backup and restore (owner only, PIN menu `cadangan-data`)
+- Owner session required; cashiers get 403 `OWNER_ONLY` (no approval token can stand in). The owner also sends the `cadangan-data` menu approval (403 `OWNER_APPROVAL_REQUIRED` without it). Rules in 11.4.
 - `GET backup` -> `TokoPodomoro_YYYY-MM-DD_HHmmss.zip` (local time)
 - `POST restore` (body: the .zip, `Content-Type: application/zip`, max 1 GB) -> `{ restarting: true }`, then the server replaces the data and restarts; 400 `RESTORE_INVALID` when the zip is unusable (nothing changed)
 
@@ -572,7 +574,7 @@ Stage 6. Windows only (10 / 11, 64-bit).
 - `installer/build/`, `installer/node/`, and `installer/output/` are git-ignored.
 
 ### 11.4 Backup and restore
-- Owner only, from Pengaturan > Cadangan Data (tab hidden from cashiers). Not an approval scope.
+- Owner only, from Pengaturan > Cadangan Data (tab hidden from cashiers). Opening it asks the owner for the owner PIN (menu scope `cadangan-data`); the approval never lets a cashier in.
 - Backup (`GET backup`): a zip with
   - `toko.db`: consistent copy made with SQLite's online backup (`better-sqlite3` `.backup()`), safe while the app runs;
   - `config.json`;

@@ -1,6 +1,6 @@
 import { Lock } from 'lucide-react';
 
-/** Gold "PIN" marker on items a cashier can open only with owner approval. */
+/** Gold "PIN" marker on items that open only with owner approval. */
 export function PinHint() {
   return (
     <span
