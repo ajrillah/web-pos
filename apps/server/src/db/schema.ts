@@ -26,6 +26,8 @@ export const users = sqliteTable('users', {
   // Owners only; null until the owner has set their own PIN.
   recoveryCodeHash: text('recovery_code_hash'),
   mustChangePin: integer('must_change_pin', { mode: 'boolean' }).notNull().default(false),
+  // Profile picture as a small image data URL (MS9); null shows the name's initial.
+  avatar: text('avatar'),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

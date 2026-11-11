@@ -124,8 +124,10 @@ Target: desktop only, minimum 1366x768. Nothing may require horizontal scrolling
 ### Other pages
 - Sidebar 232px with 8 items: Kasir `F1`, Riwayat `F6`, Barang `F3`, Stok `F4`, Pelanggan `F5`, Pemasok, Laporan, Pengaturan.
 - Sidebar bottom: user card + Keluar.
+- Avatar (MS9): a circle showing the user's profile picture (`object-cover`), or the initial of their name in `primary` on `primary-soft` when they have none. One `Avatar` component, used at 36px in the Kasir top bar, 40px in the sidebar user card, 56px on login tiles and the lock screen, and 96px on Profil Saya.
 - PIN-gated items show a gold "PIN" hint for cashiers.
-- Sub-pages are tabs above the content (e.g. Pengaturan: Pengguna, Profil Toko, Ubah PIN, Cadangan Data (owners only); Barang: Daftar, Kategori).
+- Sub-pages are tabs above the content (e.g. Pengaturan: Pengguna, Profil Toko, Ubah PIN, Profil Saya, Cadangan Data (owners only); Barang: Daftar, Kategori).
+- Pengaturan > Profil Saya (MS9): one card with the 96px avatar beside the name and role, an "Unggah foto" / "Ganti foto" primary button, and an outline "Hapus foto" button once a picture is set.
 - Pengaturan shows the app version in a muted footer below the tab content.
 - `/` opens Kasir.
 

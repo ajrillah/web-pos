@@ -9,7 +9,9 @@ import {
   type RecoveryCodeResponse,
   recoverRequestSchema,
   releaseApprovalRequestSchema,
+  type UserResponse,
   unlockRequestSchema,
+  updateAvatarRequestSchema,
 } from '@toko-podomoro/shared';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { clearSessionCookie, currentUser, requireUser, setSessionCookie } from '../auth/session';
@@ -22,6 +24,7 @@ import {
   login,
   logout,
   recoverPin,
+  setOwnAvatar,
   unlock,
 } from '../services/auth-service';
 import type { ServiceContext } from '../services/context';
@@ -101,6 +104,15 @@ export const authRoutes: FastifyPluginAsync<{ ctx: ServiceContext }> = async (ap
     async (request): Promise<ChangePinResponse> => {
       const input = changePinRequestSchema.parse(request.body);
       return changeOwnPin(ctx, currentUser(request).id, input);
+    },
+  );
+
+  app.put(
+    '/auth/me/avatar',
+    { preHandler: requireUser },
+    async (request): Promise<UserResponse> => {
+      const { avatar } = updateAvatarRequestSchema.parse(request.body);
+      return { user: setOwnAvatar(ctx, currentUser(request).id, avatar) };
     },
   );
 

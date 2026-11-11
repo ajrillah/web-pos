@@ -75,6 +75,7 @@ import {
   supplierResponseSchema,
   suppliersResponseSchema,
   type UnlockRequest,
+  type UpdateAvatarRequest,
   type UpdateCategoryRequest,
   type UpdateCustomerRequest,
   type UpdateOpnameItemsRequest,
@@ -106,6 +107,8 @@ export const api = {
     apiRequest('PUT', '/settings', settingsResponseSchema, body),
   changePin: (body: ChangePinRequest) =>
     apiRequest('PUT', '/auth/me/pin', changePinResponseSchema, body),
+  updateAvatar: (body: UpdateAvatarRequest) =>
+    apiRequest('PUT', '/auth/me/avatar', userResponseSchema, body),
   recover: (body: RecoverRequest) =>
     apiRequest('POST', '/auth/recover', recoveryCodeResponseSchema, body),
   listUsers: () => apiRequest('GET', '/users', usersResponseSchema),

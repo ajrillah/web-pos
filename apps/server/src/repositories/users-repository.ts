@@ -5,7 +5,7 @@ import { users } from '../db/schema';
 export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
 export type UserPatch = Partial<
-  Pick<UserRow, 'name' | 'active' | 'pinHash' | 'recoveryCodeHash' | 'mustChangePin'>
+  Pick<UserRow, 'name' | 'active' | 'pinHash' | 'recoveryCodeHash' | 'mustChangePin' | 'avatar'>
 >;
 
 export function countUsers(db: Executor): number {

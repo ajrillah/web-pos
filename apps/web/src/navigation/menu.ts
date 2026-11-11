@@ -35,6 +35,7 @@ const settingsTabs: MenuEntry[] = [
   { label: 'Pengguna', path: '/pengaturan/pengguna', ownerPin: true },
   { label: 'Profil Toko', path: '/pengaturan/toko', ownerPin: true },
   { label: 'Ubah PIN', path: '/pengaturan/ubah-pin' },
+  { label: 'Profil Saya', path: '/pengaturan/profil' },
   { label: 'Cadangan Data', path: '/pengaturan/data', ownerOnly: true },
 ];
 

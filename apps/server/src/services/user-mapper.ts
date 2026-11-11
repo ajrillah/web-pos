@@ -8,6 +8,7 @@ export function toUser(row: UserRow): User {
     username: row.username,
     name: row.name,
     role: row.role,
+    avatar: row.avatar,
     active: row.active,
     mustChangePin: row.mustChangePin,
     createdAt: row.createdAt,

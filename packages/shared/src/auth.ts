@@ -20,11 +20,22 @@ export const pinSchema = z.string().regex(/^\d{6}$/);
 /** Recovery codes are shown as XXXX-XXXX-XXXX-XXXX; input is normalized before hashing. */
 export const recoveryCodeSchema = z.string().trim().min(1).max(64);
 
+/** Longest accepted avatar data URL (the web app sends a 256px JPEG, far below this). */
+export const MAX_AVATAR_CHARS = 200_000;
+
+/** Profile picture: a base64 PNG, JPEG, or WebP data URL (docs/design.md 6.9). */
+export const avatarSchema = z
+  .string()
+  .max(MAX_AVATAR_CHARS)
+  .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/);
+
 export const userSchema = z.object({
   id: z.string(),
   username: z.string(),
   name: z.string(),
   role: roleSchema,
+  /** Profile picture data URL; null shows the name's initial. */
+  avatar: z.string().nullable(),
   active: z.boolean(),
   mustChangePin: z.boolean(),
   createdAt: z.string(),
@@ -57,7 +68,12 @@ export const loginRequestSchema = z.object({
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 
 /** Login tiles: active users only, never usernames. */
-export const loginUserSchema = z.object({ id: z.string(), name: z.string(), role: roleSchema });
+export const loginUserSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  role: roleSchema,
+  avatar: z.string().nullable(),
+});
 export type LoginUser = z.infer<typeof loginUserSchema>;
 
 export const loginUsersResponseSchema = z.object({ users: z.array(loginUserSchema) });
@@ -175,6 +191,10 @@ export const updateUserRequestSchema = z
   })
   .refine((v) => Object.keys(v).length > 0);
 export type UpdateUserRequest = z.infer<typeof updateUserRequestSchema>;
+
+/** `null` removes the picture. */
+export const updateAvatarRequestSchema = z.object({ avatar: avatarSchema.nullable() });
+export type UpdateAvatarRequest = z.infer<typeof updateAvatarRequestSchema>;
 
 export const userResponseSchema = z.object({ user: userSchema });
 export type UserResponse = z.infer<typeof userResponseSchema>;

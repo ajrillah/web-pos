@@ -50,6 +50,9 @@ const ReportsPage = lazy(() =>
 const BackupPage = lazy(() =>
   import('./pages/settings/BackupPage').then((m) => ({ default: m.BackupPage })),
 );
+const ProfilePage = lazy(() =>
+  import('./pages/settings/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+);
 const ChangePinPage = lazy(() =>
   import('./pages/settings/ChangePinPage').then((m) => ({ default: m.ChangePinPage })),
 );
@@ -198,6 +201,7 @@ export const router = createBrowserRouter([
                     ),
                   },
                   { path: 'ubah-pin', element: <ChangePinPage /> },
+                  { path: 'profil', element: <ProfilePage /> },
                   {
                     path: 'data',
                     element: (

@@ -61,12 +61,14 @@ describe('settingsTabsFor', () => {
       'Pengguna',
       'Profil Toko',
       'Ubah PIN',
+      'Profil Saya',
       'Cadangan Data',
     ]);
     expect(labels(settingsTabsFor('cashier'))).toEqual([
       'Pengguna (PIN)',
       'Profil Toko (PIN)',
       'Ubah PIN',
+      'Profil Saya',
     ]);
   });
 

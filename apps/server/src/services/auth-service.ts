@@ -139,7 +139,12 @@ function auditFailedPin(
 
 /** Login tiles: active users only, without usernames. */
 export function listLoginUsers(ctx: ServiceContext): LoginUser[] {
-  return listActiveUsers(ctx.db).map((u) => ({ id: u.id, name: u.name, role: u.role }));
+  return listActiveUsers(ctx.db).map((u) => ({
+    id: u.id,
+    name: u.name,
+    role: u.role,
+    avatar: u.avatar,
+  }));
 }
 
 export async function login(
@@ -289,6 +294,26 @@ export async function changeOwnPin(
     return recovery
       ? { user: toUser(updated), recoveryCode: recovery.code }
       : { user: toUser(updated) };
+  });
+}
+
+/** Sets or removes (`null`) the user's own profile picture. The image itself is not audited. */
+export function setOwnAvatar(ctx: ServiceContext, userId: string, avatar: string | null): User {
+  return ctx.db.transaction((tx) => {
+    const row = findUserById(tx, userId);
+    if (!row) {
+      throw appErrors.unauthenticated();
+    }
+    const updated = updateUser(tx, row.id, { avatar });
+    insertAudit(tx, {
+      userId: row.id,
+      entity: 'user',
+      entityId: row.id,
+      action: 'change_avatar',
+      oldValue: { hasAvatar: row.avatar !== null },
+      newValue: { hasAvatar: avatar !== null },
+    });
+    return toUser(updated);
   });
 }
 

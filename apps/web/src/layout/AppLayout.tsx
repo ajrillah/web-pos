@@ -14,6 +14,7 @@ import {
 import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useAuth, useCurrentUser } from '../auth/AuthProvider';
+import { Avatar } from '../components/Avatar';
 import { BrandMark } from '../components/BrandMark';
 import { PinHint } from '../components/PinHint';
 import { Button } from '../components/ui/button';
@@ -75,12 +76,7 @@ export function AppLayout() {
         </nav>
         <div className="space-y-3 rounded-card bg-card p-4 shadow-card">
           <div data-testid="current-user" className="flex items-center gap-3">
-            <span
-              aria-hidden
-              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft font-bold text-primary"
-            >
-              {user.name.trim().charAt(0).toUpperCase()}
-            </span>
+            <Avatar name={user.name} src={user.avatar} className="size-10" />
             <div className="min-w-0">
               <div className="truncate font-semibold">{user.name}</div>
               <div className="truncate text-sm text-muted-foreground">

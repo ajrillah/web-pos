@@ -86,7 +86,7 @@ describe('login and logout', () => {
     await setupOwner(h);
   });
 
-  it('lists login tiles: active users with id, name, and role only', async () => {
+  it('lists login tiles: active users with id, name, role, and avatar only', async () => {
     const token = await login(h, 'pemilik', OWNER.pin);
     await createUserAs(h, token, {
       username: 'kasir1',
@@ -109,8 +109,8 @@ describe('login and logout', () => {
     const res = await h.app.inject({ method: 'GET', url: '/api/auth/users' });
     expect(res.statusCode).toBe(200);
     expect(res.json().users).toEqual([
-      { id: userIdOf(h, 'pemilik'), name: 'Bu Sari', role: 'owner' },
-      { id: userIdOf(h, 'kasir1'), name: 'Rina', role: 'cashier' },
+      { id: userIdOf(h, 'pemilik'), name: 'Bu Sari', role: 'owner', avatar: null },
+      { id: userIdOf(h, 'kasir1'), name: 'Rina', role: 'cashier', avatar: null },
     ]);
     expect(res.body).not.toContain('kasir1');
   });

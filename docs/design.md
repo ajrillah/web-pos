@@ -363,6 +363,13 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
   - Activity report: voids appear on the void date.
 - Export to PDF and Excel.
 
+### 6.9 Profile picture (MS9)
+- Every user can set, replace, or remove their own profile picture in Pengaturan > Profil Saya. No owner PIN; nobody can change another user's picture.
+- The web app center-crops the chosen image (JPG, PNG, or WebP; source up to 10 MB) to a square and scales it to a 256 px JPEG before sending it, so what is stored is small (tens of KB).
+- Stored in the database as a data URL in `users.avatar`, so backup and restore carry it with no extra files. The server accepts only `data:image/png|jpeg|webp;base64,...` up to 200 000 characters (400 `VALIDATION_ERROR` otherwise).
+- Shown wherever the user's avatar appears: sidebar user card, Kasir header, login tiles, and the lock screen. Without a picture the avatar is the initial of the user's name.
+- Audit-logged on the user (`change_avatar`) with only whether a picture is set, never the image.
+
 ## 7. Pages
 
 Sidebar layout on all pages except Kasir. Visual design and locked layouts: `ui-style.md`.
@@ -377,7 +384,7 @@ Sidebar layout on all pages except Kasir. Visual design and locked layouts: `ui-
 | Pelanggan | Daftar, Kartu Piutang, Daftar Piutang |
 | Pemasok | Daftar, Kartu Hutang, Daftar Hutang |
 | Laporan | Reports (owner PIN) |
-| Pengaturan | Pengguna (PIN); Profil Toko, pembulatan, lebar nota, folder nota (PIN); Ubah PIN; Cadangan Data (owner only, hidden from cashiers); app version in the footer |
+| Pengaturan | Pengguna (PIN); Profil Toko, pembulatan, lebar nota, folder nota (PIN); Ubah PIN; Profil Saya (foto profil); Cadangan Data (owner only, hidden from cashiers); app version in the footer |
 
 ## 8. Keyboard shortcuts
 
@@ -401,7 +408,7 @@ Fallbacks are enabled only for keys that fail the Windows capture test (Stage 6 
 All tables have `id` (UUID) and `created_at`; mutable tables also have `updated_at`.
 
 ### 9.1 System
-- `users`(username, name, role, pin_hash, recovery_code_hash, must_change_pin, active) — `recovery_code_hash` for owners only; `username` unique, lowercase
+- `users`(username, name, role, pin_hash, recovery_code_hash, must_change_pin, avatar, active) — `recovery_code_hash` for owners only; `username` unique, lowercase; `avatar` is the profile picture as an image data URL (MS9, 6.9), null when none
 - `sessions`(user_id, token_hash, expires_at, last_seen_at, locked_at) — expires after 12 h of inactivity; `locked_at` set while the screen is locked
 - `settings`(key, value)
 - `audit_logs`(user_id, approved_by, entity, entity_id, action, old_value, new_value)
@@ -461,9 +468,10 @@ Base path `/api`, JSON bodies, httpOnly session cookie. **(PIN)** = cashier need
 
 ### Setup and auth
 - `GET setup/status`, `POST setup`
-- `GET auth/users`: no auth; login tiles: active users only, `{ users: [{ id, name, role }] }`. Never usernames or inactive users.
+- `GET auth/users`: no auth; login tiles: active users only, `{ users: [{ id, name, role, avatar }] }`. Never usernames or inactive users.
 - `POST auth/login` `{ userId, pin }`, `POST auth/logout`, `POST auth/recover` (username + recovery code)
 - `GET auth/me` -> `{ user, locked }`, `PUT auth/me/pin`
+- `PUT auth/me/avatar` `{ avatar: <data URL> | null }` -> `{ user }` (MS9): sets or removes the caller's own profile picture; see 6.9.
 - `POST auth/lock`, `POST auth/unlock` `{ pin }` (same user)
 - `POST auth/approve` `{ pin, scope, targetId?, ownerId? }` -> `{ token, expiresAt, ownerName }` (`ownerId` required when several owners are active); scopes: actions `sale.void`, `payment.void`, `product.price`, `product.deactivate`, `product.delete`, `category.manage`, `purchase.void`, `purchase.cost`, `supplier-payment.void`; menus `laporan`, `pengguna`, `profil-toko`
 - `POST auth/approve/release` `{ token }` (leaving a PIN menu)

@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { errorMessage } from '../../api/client';
 import { api } from '../../api/endpoints';
 import { useAuth, useCurrentUser } from '../../auth/AuthProvider';
+import { Avatar } from '../../components/Avatar';
 import { BrandMark } from '../../components/BrandMark';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { AmountBlock, ReceiptPromptDialog } from '../../components/receipts/ReceiptPromptDialog';
@@ -359,9 +360,7 @@ export function KasirPage() {
         )}
         <span className="ml-auto text-muted-foreground">{today()}</span>
         <span className="flex items-center gap-2.5">
-          <span className="flex size-9 items-center justify-center rounded-full bg-primary-soft font-bold text-primary">
-            {user.name.trim().charAt(0).toUpperCase()}
-          </span>
+          <Avatar name={user.name} src={user.avatar} className="size-9" />
           <span className="leading-tight">
             <span className="block font-semibold">{user.name}</span>
             <span className="block text-sm text-muted-foreground">{roleLabels[user.role]}</span>
