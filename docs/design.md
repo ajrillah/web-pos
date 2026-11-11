@@ -251,6 +251,11 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
 - The dialog shows every row with its match, letting the cashier edit `Qty` and `Harga Satuan` inline (re-validated client-side with the same rules, `validateSaleImportLine` in `packages/shared`) or remove a row; an unmatched product or unit cannot be fixed by editing, only removed.
 - "Masukkan ke Keranjang" adds every row with no errors to the cart as a line with that quantity and price (an explicit override, like a manually priced line), sets the resolved customer if one was found, and reports how many rows were skipped. The cashier then pays as usual.
 
+### 6.1.6 Kasir UI revisions (MS9)
+- Total card (right column) shows the customer, the nota number, the line count ("Total Item"), and the total. Subtotal and pembulatan are no longer shown on the Kasir screen (rounding still applies; the total shown is the rounded one, and receipts still print `Pembulatan`).
+- The customer of the sale is picked from the total card: clicking the customer row opens a dialog to pick an existing customer, quick-add a new one, or go back to UMUM. It can be changed any time before payment.
+- The nota number is reserved (`POST sales/reserve-number`) as soon as the cart gets its first line, instead of when Bayar opens, so the card can show it. Bayar, Tahan, and auto-hold reuse that number. A cart that is cancelled leaves a gap, as before (6.1).
+
 ### 6.2 Receipt
 - After payment: prompt "Simpan nota PDF?" — `Enter` = yes, `Esc` = skip.
 - Server generates the PDF (70 or 80 mm, setting) and saves it to the receipt folder (setting `receipt_folder`; default `%USERPROFILE%\Documents\TokoPodomoro\Nota\`). The file name follows 6.1.2, e.g. `TRX-011026-0001-BIMA.pdf`.

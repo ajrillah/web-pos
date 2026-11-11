@@ -7,7 +7,7 @@ import {
   type Sale,
   type Settings,
 } from '@toko-podomoro/shared';
-import { Lock, PauseCircle, Upload } from 'lucide-react';
+import { Lock, PauseCircle, Upload, UserRound } from 'lucide-react';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -37,8 +37,9 @@ import { HeldSalesDialog, isFromEarlierDay } from './HeldSalesDialog';
 import { type ImportedSaleLine, ImportSaleDialog } from './ImportSaleDialog';
 import { PayDialog } from './PayDialog';
 import { ProductSearch } from './ProductSearch';
+import { SaleCustomerDialog } from './SaleCustomerDialog';
 
-type OpenDialog = 'pay' | 'held' | 'cancel' | 'kasbon-payment' | 'import' | null;
+type OpenDialog = 'pay' | 'held' | 'cancel' | 'kasbon-payment' | 'import' | 'customer' | null;
 
 const FOOTER_KEYS: { key: string; label: string; path?: string }[] = [
   { key: 'F2', label: 'Cari' },
@@ -93,6 +94,25 @@ export function KasirPage() {
     cartRef.current = { cart, customer, saleId, saleNumber };
     heldOnceRef.current = false;
   }, [cart, customer, saleId, saleNumber]);
+
+  // The nota number is reserved as soon as the cart gets its first line, so the total card can
+  // show it (docs/design.md 6.1.6). A cart cleared before the answer arrives drops that number.
+  const hasLines = cart.lines.length > 0;
+  useEffect(() => {
+    if (!hasLines || saleNumber !== null) return;
+    let current = true;
+    api
+      .reserveSaleNumber()
+      .then((r) => {
+        if (current) setSaleNumber(r.number);
+      })
+      .catch(() => {
+        // Not shown; the server still assigns a number when the sale is saved or held.
+      });
+    return () => {
+      current = false;
+    };
+  }, [hasLines, saleNumber]);
 
   /** Holds whatever is in the cart; reports a failure instead of losing the lines silently. */
   const autoHold = useCallback(async () => {
@@ -394,21 +414,37 @@ export function KasirPage() {
 
         <aside className="flex w-[384px] shrink-0 flex-col gap-4">
           <Card className="space-y-3 p-6">
+            <button
+              type="button"
+              onClick={() => setDialog('customer')}
+              data-testid="sale-customer"
+              className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-row px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-primary-soft"
+            >
+              <UserRound className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="label-caps block">Pelanggan</span>
+                <span className="block truncate text-[17px] font-semibold">
+                  {customer?.name ?? 'UMUM'}
+                </span>
+                {customer && customer.balance > 0 && (
+                  <span className="block text-sm text-warning-foreground tabular-nums">
+                    Kasbon {formatRupiah(customer.balance)}
+                  </span>
+                )}
+              </span>
+              <span className="text-sm font-semibold text-primary">Ubah</span>
+            </button>
+            <div className="flex justify-between text-[17px]">
+              <span className="text-muted-foreground">No. Nota</span>
+              <span className="font-mono" data-testid="sale-number">
+                {saleNumber ?? '—'}
+              </span>
+            </div>
             <div className="flex justify-between text-[17px]">
               <span className="text-muted-foreground">Total Item:</span>
               <span className="tabular-nums" data-testid="item-count">
                 {cart.lines.length}
               </span>
-            </div>
-            <div className="flex justify-between text-[17px]">
-              <span className="text-muted-foreground">Subtotal</span>
-              <span className="tabular-nums" data-testid="subtotal">
-                {formatRupiah(totals.subtotal)}
-              </span>
-            </div>
-            <div className="flex justify-between text-[17px]">
-              <span className="text-muted-foreground">Pembulatan</span>
-              <span className="tabular-nums">{formatRupiah(totals.roundingAmount)}</span>
             </div>
             <div className="border-t border-border pt-3">
               <div className="label-caps">Total</div>
@@ -589,6 +625,16 @@ export function KasirPage() {
         onDeleteEarlier={() =>
           void deleteHeld(() => api.deleteHeldSalesBefore(localDate(new Date())))
         }
+        onClose={() => setDialog(null)}
+        onClosed={focusSearch}
+      />
+      <SaleCustomerDialog
+        open={dialog === 'customer'}
+        customer={customer}
+        onPick={(picked) => {
+          setCustomer(picked);
+          setDialog(null);
+        }}
         onClose={() => setDialog(null)}
         onClosed={focusSearch}
       />
