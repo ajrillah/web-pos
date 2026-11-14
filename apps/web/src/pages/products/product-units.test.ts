@@ -147,6 +147,15 @@ describe('levelCosts', () => {
   it('treats a missing cost as zero', () => {
     expect(levelCosts(null, levels).map((c) => c.cost)).toEqual([0, 0, 0]);
   });
+
+  it('counts an isi of zero as 1 instead of dividing by it', () => {
+    const zero = [level('Dus', null, 1), level('Bungkus', 0, 1)];
+    expect(levelCosts(120_000, zero)).toEqual([
+      { cost: 120_000, rounded: false },
+      { cost: 120_000, rounded: false },
+    ]);
+    expect(levelCosts(0, zero).map((c) => c.cost)).toEqual([0, 0]);
+  });
 });
 
 describe('levelFactors and baseUnitOf', () => {
@@ -154,6 +163,21 @@ describe('levelFactors and baseUnitOf', () => {
 
   it('counts base units per level', () => {
     expect(levelFactors(levels)).toEqual([200, 10, 1]);
+  });
+
+  it('counts an isi of zero as 1', () => {
+    expect(levelFactors([level('Dus', null, 1), level('Bungkus', 0, 1)])).toEqual([1, 1]);
+  });
+
+  it('keeps factors safe integers however large the isi values are', () => {
+    const huge = [
+      level('A', null, 1),
+      level('B', 9_999_999_999, 1),
+      level('C', 9_999_999_999, 1),
+      level('D', 9_999_999_999, 1),
+    ];
+    expect(levelFactors(huge).every(Number.isSafeInteger)).toBe(true);
+    expect(checkLevels(1, huge)).toBe('Satu A terlalu besar: maksimal 1.000.000 D.');
   });
 
   it('takes the stock unit from the deepest level', () => {
@@ -167,6 +191,12 @@ describe('checkLevels', () => {
 
   it('passes complete levels', () => {
     expect(checkLevels(400_000, ok)).toBeNull();
+  });
+
+  it('rejects an isi of zero', () => {
+    expect(checkLevels(120_000, [level('Dus', null, 130_000), level('Bungkus', 0, 130_000)])).toBe(
+      'Isi satuan "Bungkus" minimal 2 (jumlah Bungkus dalam satu Dus).',
+    );
   });
 
   it('wants a cost price', () => {

@@ -67,9 +67,12 @@ export function pyramidFromProduct(product: Product): LevelDraft[] | null {
   return levels.length > MAX_PYRAMID_LEVELS ? null : levels;
 }
 
-/** `isi` per level with level 1 normalized to 1, as the pyramid math expects. */
+/**
+ * `isi` per level with level 1 normalized to 1, as the pyramid math expects. An empty or zero
+ * `isi` counts as 1 so the live preview never divides by zero; `checkLevels` rejects it on save.
+ */
 const isiOf = (levels: LevelDraft[]): number[] =>
-  levels.map((level, index) => (index === 0 ? 1 : (level.isi ?? 1)));
+  levels.map((level, index) => (index === 0 || !level.isi || level.isi < 1 ? 1 : level.isi));
 
 export interface LevelCost {
   /** Cost of one of this unit. */
@@ -88,8 +91,12 @@ export function levelCosts(topCost: number | null, levels: LevelDraft[]): LevelC
   }));
 }
 
-/** Base units in one of each level, top-down. */
-export const levelFactors = (levels: LevelDraft[]): number[] => chainFactors(isiOf(levels));
+/**
+ * Base units in one of each level, top-down. Capped at the largest safe integer so the preview
+ * can always format it; `checkLevels` rejects anything above `MAX_UNIT_FACTOR` on save.
+ */
+export const levelFactors = (levels: LevelDraft[]): number[] =>
+  chainFactors(isiOf(levels)).map((factor) => Math.min(factor, Number.MAX_SAFE_INTEGER));
 
 /** First problem with the levels as an Indonesian message, or null when they are complete. */
 export function checkLevels(topCost: number | null, levels: LevelDraft[]): string | null {
