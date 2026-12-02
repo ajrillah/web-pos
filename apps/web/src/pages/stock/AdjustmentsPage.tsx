@@ -89,7 +89,7 @@ export function AdjustmentsPage() {
   }
 
   return (
-    <section className="max-w-5xl">
+    <section>
       <PageHeader
         title="Penyesuaian stok"
         description="Catat barang rusak, kedaluwarsa, hilang, atau koreksi lain."

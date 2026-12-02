@@ -450,7 +450,7 @@ export function KasirPage() {
             <div className="border-t border-border pt-3">
               <div className="label-caps">Total</div>
               <div
-                className="text-right text-[52px] leading-tight font-bold tracking-[-0.03em] tabular-nums"
+                className="text-right text-[40px] leading-tight font-bold tracking-[-0.03em] whitespace-nowrap tabular-nums"
                 data-testid="total"
               >
                 {formatRupiah(totals.total)}

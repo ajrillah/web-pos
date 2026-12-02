@@ -71,7 +71,7 @@ export function OpnameListPage() {
   }
 
   return (
-    <section className="max-w-5xl">
+    <section>
       <PageHeader
         title="Stok opname"
         description="Hitung stok fisik per kategori. Penjualan tetap berjalan selama opname."

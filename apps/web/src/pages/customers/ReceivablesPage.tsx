@@ -36,7 +36,7 @@ export function ReceivablesPage() {
   const now = Date.now();
 
   return (
-    <section className="max-w-5xl">
+    <section>
       <PageHeader
         title="Daftar Piutang"
         description="Kasbon yang belum lunas, terlama di atas."

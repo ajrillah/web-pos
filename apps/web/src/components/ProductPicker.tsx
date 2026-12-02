@@ -1,6 +1,6 @@
 import type { Product } from '@toko-podomoro/shared';
 import { Search } from 'lucide-react';
-import { type KeyboardEvent, type Ref, useEffect, useState } from 'react';
+import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../api/client';
 import { api } from '../api/endpoints';
 import { formatQty } from '../lib/format';
@@ -30,6 +30,7 @@ export function ProductPicker({
   const [results, setResults] = useState<Product[] | null>(null);
   const [highlight, setHighlight] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const keyboardMove = useRef(false);
 
   useEffect(() => {
     const q = query.trim();
@@ -65,9 +66,11 @@ export function ProductPicker({
     const count = results?.length ?? 0;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      keyboardMove.current = true;
       setHighlight((h) => Math.min(h + 1, count - 1));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
+      keyboardMove.current = true;
       setHighlight((h) => Math.max(h - 1, 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
@@ -81,6 +84,13 @@ export function ProductPicker({
   }
 
   const listId = `${id}-results`;
+
+  // Keep the keyboard-highlighted match in view when the arrows pass the list edge.
+  useEffect(() => {
+    if (!keyboardMove.current) return;
+    keyboardMove.current = false;
+    document.getElementById(`${listId}-${highlight}`)?.scrollIntoView({ block: 'nearest' });
+  }, [listId, highlight]);
   return (
     <div className="relative">
       <Search

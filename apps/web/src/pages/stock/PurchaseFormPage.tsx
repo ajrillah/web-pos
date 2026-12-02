@@ -135,7 +135,7 @@ export function PurchaseFormPage() {
   }
 
   return (
-    <section className="max-w-6xl">
+    <section>
       <Link
         to="/stok"
         className="mb-3 inline-flex items-center gap-1.5 font-semibold text-muted-foreground hover:text-foreground"
@@ -311,7 +311,7 @@ function LineEditor({
 
   return (
     <div className="space-y-3 rounded-row border border-border px-4 py-3" data-line={product.code}>
-      <div className="grid grid-cols-[minmax(0,1fr)_120px_150px_170px_130px_40px] items-end gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_250px_190px_210px_140px_40px] items-end gap-3">
         <div className="min-w-0 pb-2">
           <div className="truncate font-semibold">{product.name}</div>
           <div className="text-sm text-muted-foreground">
@@ -320,14 +320,14 @@ function LineEditor({
           </div>
         </div>
         <div className="space-y-1">
-          <Label htmlFor={`unit-${line.key}`} className="text-xs">
+          <Label htmlFor={`unit-${line.key}`} className="text-xs whitespace-nowrap">
             Satuan
           </Label>
           {bulk ? (
             <div className="flex h-12 items-center px-1 text-muted-foreground">{unit?.name}</div>
           ) : (
             <Select value={line.unitId} onValueChange={(unitId) => onChange({ unitId })}>
-              <SelectTrigger id={`unit-${line.key}`}>
+              <SelectTrigger id={`unit-${line.key}`} className="whitespace-nowrap">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -342,7 +342,7 @@ function LineEditor({
           )}
         </div>
         <div className="space-y-1">
-          <Label htmlFor={`qty-${line.key}`} className="text-xs">
+          <Label htmlFor={`qty-${line.key}`} className="text-xs whitespace-nowrap">
             Jumlah
           </Label>
           <NumberInput
@@ -354,7 +354,7 @@ function LineEditor({
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor={`buy-${line.key}`} className="text-xs">
+          <Label htmlFor={`buy-${line.key}`} className="text-xs whitespace-nowrap">
             Harga beli / {unit?.name}
           </Label>
           <NumberInput
@@ -379,9 +379,9 @@ function LineEditor({
           <Trash2 className="size-[18px]" aria-hidden />
         </Button>
       </div>
-      <div className="grid grid-cols-[170px_minmax(0,1fr)_auto] items-center gap-3">
+      <div className="grid grid-cols-[250px_minmax(0,1fr)_auto] items-center gap-3">
         <div className="space-y-1">
-          <Label htmlFor={`cost-${line.key}`} className="text-xs">
+          <Label htmlFor={`cost-${line.key}`} className="text-xs whitespace-nowrap">
             Harga modal baru / {costUnit}
           </Label>
           <NumberInput
