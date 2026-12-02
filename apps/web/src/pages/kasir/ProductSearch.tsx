@@ -1,6 +1,13 @@
 import { formatRupiah, type Product } from '@toko-podomoro/shared';
 import { Search } from 'lucide-react';
-import { type KeyboardEvent, type RefObject, useEffect, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ApiRequestError, errorMessage } from '../../api/client';
 import { api } from '../../api/endpoints';
 import { Kbd } from '../../components/ui/kbd';
@@ -8,7 +15,10 @@ import { formatQty } from '../../lib/format';
 import { cn } from '../../lib/utils';
 import { primaryUnit } from './cart';
 
-const RESULT_LIMIT = 8;
+// Enough matches to fill the list down to the bottom of the screen.
+const RESULT_LIMIT = 30;
+// Gap kept between the list and the bottom edge of the window.
+const BOTTOM_GAP = 12;
 
 /**
  * Kasir search (60px, F2). Typing lists matches by code or name; Enter adds the exact code
@@ -25,6 +35,10 @@ export function ProductSearch({
   const [results, setResults] = useState<Product[] | null>(null);
   const [highlight, setHighlight] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
+  const [listHeight, setListHeight] = useState(420);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Only keyboard moves scroll the list; hovering must not make it jump.
+  const keyboardMove = useRef(false);
 
   useEffect(() => {
     const q = query.trim();
@@ -80,9 +94,11 @@ export function ProductSearch({
       void submit();
     } else if (e.key === 'ArrowDown' && results?.length) {
       e.preventDefault();
+      keyboardMove.current = true;
       setHighlight((h) => Math.min(h + 1, results.length - 1));
     } else if (e.key === 'ArrowUp' && results?.length) {
       e.preventDefault();
+      keyboardMove.current = true;
       setHighlight((h) => Math.max(h - 1, 0));
     } else if (e.key === 'Escape' && (query || results)) {
       // Clears the search first; a second Esc reaches Kasir (Batal).
@@ -95,8 +111,27 @@ export function ProductSearch({
 
   const open = results !== null && query.trim() !== '';
 
+  // The list runs from just under the search bar to the bottom of the window.
+  useLayoutEffect(() => {
+    if (!open) return;
+    function fitList() {
+      const top = rootRef.current?.getBoundingClientRect().top ?? 0;
+      setListHeight(Math.max(160, window.innerHeight - top - 68 - BOTTOM_GAP));
+    }
+    fitList();
+    window.addEventListener('resize', fitList);
+    return () => window.removeEventListener('resize', fitList);
+  }, [open]);
+
+  // Keep the keyboard-highlighted match in view as the arrows move past the list edge.
+  useEffect(() => {
+    if (!open || !keyboardMove.current) return;
+    keyboardMove.current = false;
+    document.getElementById(`kasir-result-${highlight}`)?.scrollIntoView({ block: 'nearest' });
+  }, [open, highlight]);
+
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       <Search
         className="pointer-events-none absolute top-1/2 left-5 size-6 -translate-y-1/2 text-muted-foreground"
         aria-hidden
@@ -132,7 +167,8 @@ export function ProductSearch({
         <div
           id="kasir-search-results"
           role="listbox"
-          className="absolute top-[68px] right-0 left-0 z-30 max-h-[420px] overflow-y-auto rounded-[20px] border border-border bg-popover p-1.5 shadow-card"
+          style={{ maxHeight: listHeight }}
+          className="absolute top-[68px] right-0 left-0 z-30 overflow-y-auto rounded-[20px] border border-border bg-popover p-1.5 shadow-card"
         >
           {results.length === 0 && (
             <p className="px-4 py-3 font-semibold text-destructive">Barang tidak ditemukan</p>

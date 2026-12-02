@@ -34,7 +34,7 @@ export function PayablesPage() {
   const now = Date.now();
 
   return (
-    <section className="max-w-5xl">
+    <section>
       <PageHeader
         title="Daftar Hutang"
         description="Stok masuk yang belum lunas, terlama di atas."

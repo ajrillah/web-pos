@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Product, Sale, Settings } from '@toko-podomoro/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeSetting } from '../repositories/settings-repository';
-import { receiptLines } from '../services/receipt-service';
+import { receiptLines, receiptPages } from '../services/receipt-service';
 import {
   createHarness,
   createProductAs,
@@ -135,6 +135,73 @@ describe('receiptLines', () => {
   it('uses 42 columns on 80 mm paper', () => {
     const lines = receiptLines(sale, { ...settings, receiptWidth: '80' }, {});
     expect(Math.max(...lines.map((l) => l.length))).toBe(42);
+  });
+});
+
+describe('receiptPages', () => {
+  const item = (n: number, name = `Barang ${n}`) => ({
+    ...(sale.items[1] as (typeof sale.items)[0]),
+    id: `i${n}`,
+    productName: name,
+  });
+  const many = (count: number, name?: string): Sale => ({
+    ...sale,
+    items: Array.from({ length: count }, (_, i) => item(i + 1, name)),
+    itemCount: count,
+  });
+  const itemsOn = (page: string[]) => page.filter((l) => l.startsWith('Barang ')).length;
+
+  it('keeps a small nota on one page without a page marker', () => {
+    const pages = receiptPages(sale, settings, {});
+    expect(pages).toHaveLength(1);
+    expect(pages.flat().some((l) => l.startsWith('Hal '))).toBe(false);
+  });
+
+  it('splits more than 30 items into pages of at most 30', () => {
+    const pages = receiptPages(many(65), settings, {});
+    expect(pages.length).toBeGreaterThanOrEqual(3);
+    for (const page of pages) expect(itemsOn(page)).toBeLessThanOrEqual(30);
+    expect(pages.reduce((n, page) => n + itemsOn(page), 0)).toBe(65);
+    pages.forEach((page, i) => {
+      expect(page.at(-1)?.trim()).toBe(`Hal ${i + 1}/${pages.length}`);
+    });
+  });
+
+  it('prints totals, payments and footer once, on the last page only', () => {
+    const pages = receiptPages(many(65), settings, {});
+    const count = (text: string) => pages.flat().filter((l) => l.startsWith(text)).length;
+    expect(count('TOTAL')).toBe(1);
+    expect(count('Total Item: 65')).toBe(1);
+    expect(pages.at(-1)?.some((l) => l.startsWith('TOTAL'))).toBe(true);
+    expect(pages[0]?.some((l) => l.includes('Jl. Melati 5'))).toBe(true);
+    // Later pages repeat the store name and the nota number, not the address.
+    expect(pages[1]?.some((l) => l.includes('TOKO PODOMORO'))).toBe(true);
+    expect(pages[1]?.some((l) => l.includes('TRX-20261022-0007'))).toBe(true);
+    expect(pages[1]?.some((l) => l.includes('Jl. Melati 5'))).toBe(false);
+  });
+
+  it('repeats the DRAFT banner on every page', () => {
+    const pages = receiptPages(many(40), settings, { draft: true });
+    expect(pages.length).toBeGreaterThan(1);
+    for (const page of pages) expect(page.some((l) => l.includes('*** DRAFT ***'))).toBe(true);
+  });
+
+  it('closes a page early when long names would pass 29 cm', () => {
+    const longName = 'Nama Barang Yang Sangat Panjang Sekali Sampai Tiga Baris Lebih Banyak Lagi';
+    const pages = receiptPages(many(30, longName), settings, {});
+    expect(pages.length).toBeGreaterThan(1);
+    // 70 mm paper: 29 cm holds 78 lines, 1 of them the page marker.
+    for (const page of pages) expect(page.length).toBeLessThanOrEqual(78);
+    expect(pages.flat().filter((l) => l.startsWith('TOTAL'))).toHaveLength(1);
+  });
+
+  it('never ends on a footer-only page', () => {
+    // 27 two-line items fill the page so the totals have to move over.
+    for (let n = 25; n <= 30; n++) {
+      const pages = receiptPages(many(n), settings, {});
+      const last = pages.at(-1) ?? [];
+      expect(itemsOn(last)).toBeGreaterThan(0);
+    }
   });
 });
 

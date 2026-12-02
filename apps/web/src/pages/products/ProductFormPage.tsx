@@ -338,7 +338,7 @@ export function ProductFormPage() {
   const deleteNeedsPin = product?.active === false && user.role !== 'owner';
 
   return (
-    <section className="max-w-4xl">
+    <section>
       <Link
         to="/barang"
         className="mb-3 inline-flex items-center gap-1.5 font-semibold text-muted-foreground hover:text-foreground"
@@ -502,7 +502,7 @@ export function ProductFormPage() {
           <CardContent className="space-y-4">
             {isPyramid ? (
               <div className="space-y-2">
-                <div className="grid grid-cols-[40px_1fr_150px_190px_190px_44px] gap-3 px-1">
+                <div className="grid grid-cols-[40px_220px_230px_220px_220px_44px] gap-3 px-1">
                   <span className="label-caps">Tkt</span>
                   <span className="label-caps">Satuan</span>
                   <span className="label-caps text-right">Isi</span>
@@ -518,7 +518,7 @@ export function ProductFormPage() {
                     <div
                       key={level.key}
                       data-level-row={index}
-                      className="grid grid-cols-[40px_1fr_150px_190px_190px_44px] items-center gap-3 rounded-row bg-muted/60 p-1"
+                      className="grid grid-cols-[40px_220px_230px_220px_220px_44px] items-center gap-3 rounded-row bg-muted/60 p-1"
                     >
                       <span className="text-center font-semibold text-muted-foreground tabular-nums">
                         {index + 1}
@@ -630,7 +630,7 @@ export function ProductFormPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <div className="grid grid-cols-[1fr_190px_200px_80px_44px] gap-3 px-1">
+                  <div className="grid grid-cols-[240px_230px_230px_80px_44px] gap-3 px-1">
                     <span className="label-caps">Satuan jual</span>
                     <span className="label-caps text-right">Isi</span>
                     <span className="label-caps text-right">Harga jual</span>
@@ -641,7 +641,7 @@ export function ProductFormPage() {
                     <div
                       key={unit.key}
                       data-unit-row={index}
-                      className="grid grid-cols-[1fr_190px_200px_80px_44px] items-center gap-3 rounded-row bg-muted/60 p-1"
+                      className="grid grid-cols-[240px_230px_230px_80px_44px] items-center gap-3 rounded-row bg-muted/60 p-1"
                     >
                       <Input
                         id={`unit-name-${index}`}

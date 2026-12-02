@@ -99,7 +99,7 @@ export function OpnameSessionPage() {
   const uncounted = (opname?.itemCount ?? 0) - (opname?.countedCount ?? 0);
 
   return (
-    <section className="max-w-6xl">
+    <section>
       <Link
         to="/stok/opname"
         className="mb-3 inline-flex items-center gap-1.5 font-semibold text-muted-foreground hover:text-foreground"

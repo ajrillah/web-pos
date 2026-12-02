@@ -269,6 +269,7 @@ Sales, payments, purchases, adjustments, and opname are not audit-logged; their 
   - **Unduh**: browser download.
 - Transaction detail offers the same buttons.
 - Reprints are not marked: a reprint writes the same file again (MS3). Voided sales are marked "DIBATALKAN", held drafts "DRAFT".
+- Pages (MS10): a nota is never one long strip. One page holds at most 30 items and is at most 29 cm tall; more items continue on the next page of the same PDF. A page also closes early when long, wrapped item names would pass 29 cm. Page 1 has the full header; later pages repeat the store name, the "DIBATALKAN"/"DRAFT" banner, the nota number and the customer. Total, payments, kasbon and footer print once, on the last page, which always holds at least one item. A multi-page nota ends every page with `Hal i/n`; a one-page nota has no marker. Held drafts download as `DRAFT-DDMMYY-NomorNota-NamaCustomer.pdf`.
 
 ### 6.3 Keyboard UX
 - Fully keyboard-driven. Focus always returns to search. Large fonts.

@@ -213,7 +213,10 @@ describe('GET /api/sales/held/:id/receipt.pdf', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('application/pdf');
-    expect(res.headers['content-disposition']).toContain(`DRAFT-${held.id.slice(0, 8)}.pdf`);
+    // DRAFT-DDMMYY-NomorNota-NamaCustomer, like a saved receipt.
+    expect(res.headers['content-disposition']).toMatch(
+      new RegExp(`filename="DRAFT-\\d{6}-${held.number?.split('-').at(-1)}-UMUM\\.pdf"`),
+    );
     expect(res.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
     // Printing a draft is not a sale: its reserved number is unchanged, no stock change, no
     // receipt counted.

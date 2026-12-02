@@ -26,6 +26,21 @@ const MM_TO_PT = 72 / 25.4;
 const MARGIN_PT = 8;
 /** Courier glyphs are 0.6 em wide. */
 const COURIER_EM_WIDTH = 0.6;
+/** One nota page holds at most 30 items and is at most 29 cm tall (docs/design.md 6.2). */
+export const MAX_ITEMS_PER_PAGE = 30;
+const MAX_PAGE_HEIGHT_PT = 29 * 10 * MM_TO_PT;
+const LINE_HEIGHT_FACTOR = 1.25;
+
+/** Fixed-width text lines that fit on one page, by paper width. */
+function maxLinesPerPage(widthMm: 70 | 80): number {
+  const lineHeight = fontSizeFor(widthMm) * LINE_HEIGHT_FACTOR;
+  return Math.floor((MAX_PAGE_HEIGHT_PT - 2 * MARGIN_PT) / lineHeight);
+}
+
+function fontSizeFor(widthMm: 70 | 80): number {
+  const chars = widthMm === 80 ? LINE_CHARS['80'] : LINE_CHARS['70'];
+  return (widthMm * MM_TO_PT - 2 * MARGIN_PT) / (chars * COURIER_EM_WIDTH);
+}
 
 function wrap(text: string, width: number): string[] {
   const lines: string[] = [];
@@ -74,44 +89,67 @@ export interface ReceiptOptions {
   draft?: boolean;
 }
 
-/** The receipt as fixed-width text lines. Pure, so it is tested directly. */
-export function receiptLines(sale: Sale, settings: Settings, { draft }: ReceiptOptions): string[] {
+/** The receipt as fixed-width text lines (all pages joined). Pure, so it is tested directly. */
+export function receiptLines(sale: Sale, settings: Settings, options: ReceiptOptions): string[] {
+  return receiptPages(sale, settings, options).flat();
+}
+
+function itemLines(item: Sale['items'][number], w: number): string[] {
+  const displayName = item.note ? `${item.productName} (${item.note})` : item.productName;
+  const qty = `${formatUnitQty(item.qtyBase, item.unitFactor)} ${item.unitName}`;
+  return [
+    ...wrap(displayName, w),
+    ...columns(`  ${qty} x ${formatInteger(item.unitPrice)}`, formatInteger(item.subtotal), w),
+  ];
+}
+
+/**
+ * The receipt split into pages: at most 30 items and 29 cm per page, never one long strip.
+ * Page 1 carries the full header; later pages repeat the store name, the status banners and the
+ * nota number. Totals, payments, kasbon and footer print once, on the last page. Every page of a
+ * multi-page nota ends with "Hal i/n". A page closes early when long item names would push it
+ * past 29 cm.
+ */
+export function receiptPages(
+  sale: Sale,
+  settings: Settings,
+  { draft }: ReceiptOptions,
+): string[][] {
   const w = LINE_CHARS[settings.receiptWidth];
+  const maxLines = maxLinesPerPage(settings.receiptWidth === '80' ? 80 : 70);
   const rule = '-'.repeat(w);
-  const lines: string[] = [];
-  lines.push(...center(settings.storeName, w));
-  if (settings.storeAddress) lines.push(...center(settings.storeAddress, w));
-  if (settings.storePhone) lines.push(...center(settings.storePhone, w));
-  if (sale.status === 'voided') lines.push(...center('*** DIBATALKAN ***', w));
-  if (draft) lines.push(...center('*** DRAFT ***', w));
-  lines.push(rule);
-  lines.push(...columns('No', sale.number ?? '-', w));
-  lines.push(...columns('Tanggal', localDateTime(sale.completedAt ?? sale.createdAt), w));
-  lines.push(...columns('Kasir', sale.cashierName, w));
-  if (sale.customerName) lines.push(...columns('Pelanggan', sale.customerName, w));
-  lines.push(rule);
-  for (const item of sale.items) {
-    const displayName = item.note ? `${item.productName} (${item.note})` : item.productName;
-    lines.push(...wrap(displayName, w));
-    const qty = `${formatUnitQty(item.qtyBase, item.unitFactor)} ${item.unitName}`;
-    lines.push(
-      ...columns(`  ${qty} x ${formatInteger(item.unitPrice)}`, formatInteger(item.subtotal), w),
-    );
-  }
-  lines.push(rule);
-  lines.push(`Total Item: ${sale.itemCount}`);
+  const banners: string[] = [];
+  if (sale.status === 'voided') banners.push(...center('*** DIBATALKAN ***', w));
+  if (draft) banners.push(...center('*** DRAFT ***', w));
+
+  const firstHeader: string[] = [...center(settings.storeName, w)];
+  if (settings.storeAddress) firstHeader.push(...center(settings.storeAddress, w));
+  if (settings.storePhone) firstHeader.push(...center(settings.storePhone, w));
+  firstHeader.push(...banners, rule);
+  firstHeader.push(...columns('No', sale.number ?? '-', w));
+  firstHeader.push(...columns('Tanggal', localDateTime(sale.completedAt ?? sale.createdAt), w));
+  firstHeader.push(...columns('Kasir', sale.cashierName, w));
+  if (sale.customerName) firstHeader.push(...columns('Pelanggan', sale.customerName, w));
+  firstHeader.push(rule);
+
+  const nextHeader: string[] = [...center(settings.storeName, w), ...banners, rule];
+  nextHeader.push(...columns('No', sale.number ?? '-', w));
+  if (sale.customerName) nextHeader.push(...columns('Pelanggan', sale.customerName, w));
+  nextHeader.push(rule);
+
+  const footer: string[] = [rule, `Total Item: ${sale.itemCount}`];
   if (sale.roundingAmount !== 0) {
-    lines.push(...columns('Pembulatan', formatInteger(sale.roundingAmount), w));
+    footer.push(...columns('Pembulatan', formatInteger(sale.roundingAmount), w));
   }
-  lines.push(...columns('TOTAL', formatRupiah(sale.total), w));
+  footer.push(...columns('TOTAL', formatRupiah(sale.total), w));
   for (const payment of sale.payments) {
     const methodLabel =
       payment.method === 'cash' ? 'Tunai' : payment.method === 'qris' ? 'QRIS' : 'Transfer';
-    lines.push(...columns(methodLabel, formatInteger(payment.amount), w));
+    footer.push(...columns(methodLabel, formatInteger(payment.amount), w));
   }
   if (sale.debtAmount === 0) {
     // Total < 0: every item on the sale was a return, so the store pays the customer back.
-    lines.push(
+    footer.push(
       ...columns(sale.total < 0 ? 'Pengembalian' : 'Kembali', formatInteger(sale.changeAmount), w),
     );
   }
@@ -119,12 +157,45 @@ export function receiptLines(sale: Sale, settings: Settings, { draft }: ReceiptO
   // running balance is always on the receipt.
   const kasbonAfter = sale.customerBalanceAfter ?? 0;
   const kasbonBefore = kasbonAfter - sale.debtAmount;
-  lines.push(...columns('Kasbon', formatInteger(sale.debtAmount), w));
-  lines.push(...columns('Kasbon Sebelumnya', formatRupiah(kasbonBefore), w));
-  lines.push(...columns('Total Kasbon', formatRupiah(kasbonAfter), w));
-  lines.push(rule);
-  if (settings.receiptFooter) lines.push(...center(settings.receiptFooter, w));
-  return lines.map((line) => line.trimEnd());
+  footer.push(...columns('Kasbon', formatInteger(sale.debtAmount), w));
+  footer.push(...columns('Kasbon Sebelumnya', formatRupiah(kasbonBefore), w));
+  footer.push(...columns('Total Kasbon', formatRupiah(kasbonAfter), w));
+  footer.push(rule);
+  if (settings.receiptFooter) footer.push(...center(settings.receiptFooter, w));
+
+  // One line is kept free on every page for the "Hal i/n" marker.
+  const room = maxLines - 1;
+  const pages: { lines: string[]; items: string[][] }[] = [{ lines: [...firstHeader], items: [] }];
+  const current = () => pages[pages.length - 1] as (typeof pages)[number];
+  const newPage = () => pages.push({ lines: [...nextHeader], items: [] });
+  for (const item of sale.items) {
+    const block = itemLines(item, w);
+    const page = current();
+    if (page.items.length >= MAX_ITEMS_PER_PAGE || page.lines.length + block.length > room) {
+      newPage();
+    }
+    current().items.push(block);
+    current().lines.push(...block);
+  }
+  if (current().lines.length + footer.length > room) {
+    // The totals do not fit under the last items: move the last item over so the final page is
+    // never only a footer.
+    const last = current();
+    const moved = last.items.length > 1 ? last.items.pop() : undefined;
+    if (moved) last.lines.splice(last.lines.length - moved.length, moved.length);
+    newPage();
+    if (moved) {
+      current().items.push(moved);
+      current().lines.push(...moved);
+    }
+  }
+  current().lines.push(...footer);
+
+  const total = pages.length;
+  return pages.map((page, i) => {
+    const lines = total > 1 ? [...page.lines, ...center(`Hal ${i + 1}/${total}`, w)] : page.lines;
+    return lines.map((line) => line.trimEnd());
+  });
 }
 
 /**
@@ -164,15 +235,13 @@ export function paymentReceiptLines(payment: CustomerPayment, settings: Settings
   return lines.map((line) => line.trimEnd());
 }
 
-/** Renders text lines into a one-page PDF exactly as tall as the receipt. */
-export function renderReceiptPdf(lines: string[], widthMm: 70 | 80): Promise<Buffer> {
+/** Renders pages of text lines into a PDF; each page is exactly as tall as its content. */
+export function renderReceiptPdf(pages: string[][], widthMm: 70 | 80): Promise<Buffer> {
   const pageWidth = widthMm * MM_TO_PT;
-  const chars = widthMm === 80 ? LINE_CHARS['80'] : LINE_CHARS['70'];
-  const fontSize = (pageWidth - 2 * MARGIN_PT) / (chars * COURIER_EM_WIDTH);
-  const lineHeight = fontSize * 1.25;
-  const pageHeight = 2 * MARGIN_PT + Math.max(1, lines.length) * lineHeight;
+  const fontSize = fontSizeFor(widthMm);
+  const lineHeight = fontSize * LINE_HEIGHT_FACTOR;
   const doc = new PDFDocument({
-    size: [pageWidth, pageHeight],
+    autoFirstPage: false,
     margin: MARGIN_PT,
     info: { Title: 'Nota TOKO PODOMORO', Producer: 'TOKO PODOMORO' },
   });
@@ -182,10 +251,14 @@ export function renderReceiptPdf(lines: string[], widthMm: 70 | 80): Promise<Buf
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
   });
-  doc.font('Courier').fontSize(fontSize);
-  lines.forEach((line, i) => {
-    doc.text(line, MARGIN_PT, MARGIN_PT + i * lineHeight, { lineBreak: false });
-  });
+  for (const lines of pages.length > 0 ? pages : [[]]) {
+    const pageHeight = 2 * MARGIN_PT + Math.max(1, lines.length) * lineHeight;
+    doc.addPage({ size: [pageWidth, pageHeight], margin: MARGIN_PT });
+    doc.font('Courier').fontSize(fontSize);
+    lines.forEach((line, i) => {
+      doc.text(line, MARGIN_PT, MARGIN_PT + i * lineHeight, { lineBreak: false });
+    });
+  }
   doc.end();
   return done;
 }
@@ -197,7 +270,7 @@ interface ReceiptDoc {
   receiptFile: string | null;
   customerName: string | null;
   createdAt: string;
-  lines: (settings: Settings) => string[];
+  pages: (settings: Settings) => string[][];
   record: (patch: { receiptCount: number; receiptFile?: string }) => void;
 }
 
@@ -213,7 +286,7 @@ function receiptDoc(ctx: ServiceContext, kind: ReceiptKind, id: string): Receipt
       receiptFile: row?.receiptFile ?? null,
       customerName: payment.customerName,
       createdAt: payment.createdAt,
-      lines: (settings) => paymentReceiptLines(payment, settings),
+      pages: (settings) => [paymentReceiptLines(payment, settings)],
       record: (patch) => updatePayment(ctx.db, id, patch),
     };
   }
@@ -228,7 +301,7 @@ function receiptDoc(ctx: ServiceContext, kind: ReceiptKind, id: string): Receipt
     receiptFile: row.receiptFile,
     customerName: sale.customerName,
     createdAt: sale.completedAt ?? sale.createdAt,
-    lines: (settings) => receiptLines(sale, settings, {}),
+    pages: (settings) => receiptPages(sale, settings, {}),
     record: (patch) => updateSale(ctx.db, id, patch),
   };
 }
@@ -250,7 +323,7 @@ function sanitizeReceiptName(value: string | null): string {
 async function nextReceipt(ctx: ServiceContext, kind: ReceiptKind, id: string) {
   const doc = receiptDoc(ctx, kind, id);
   const settings = getSettings(ctx.db);
-  const pdf = await renderReceiptPdf(doc.lines(settings), settings.receiptWidth === '80' ? 80 : 70);
+  const pdf = await renderReceiptPdf(doc.pages(settings), settings.receiptWidth === '80' ? 80 : 70);
   // The type keeps a sale and a kasbon payment of the same day and number apart.
   const parts = doc.number.split('-');
   const typePart = parts[0] ?? '';
@@ -312,10 +385,13 @@ export async function downloadHeldDraft(
   }
   const settings = getSettings(ctx.db);
   const pdf = await renderReceiptPdf(
-    receiptLines(sale, settings, { draft: true }),
+    receiptPages(sale, settings, { draft: true }),
     settings.receiptWidth === '80' ? 80 : 70,
   );
-  return { fileName: `DRAFT-${sale.id.slice(0, 8)}.pdf`, pdf };
+  // DRAFT-DDMMYY-NomorNota-NamaCustomer; a held sale may have no nota number yet, so fall back to the id.
+  const numberPart = sale.number?.split('-').at(-1) ?? sale.id.slice(0, 8);
+  const fileName = `DRAFT-${receiptFileDate(sale.createdAt)}-${numberPart}-${sanitizeReceiptName(sale.customerName)}.pdf`;
+  return { fileName, pdf };
 }
 
 /** "Buka folder": opens the receipt folder, creating it first if needed. */

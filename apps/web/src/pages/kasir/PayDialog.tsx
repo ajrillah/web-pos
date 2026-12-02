@@ -301,7 +301,7 @@ export function PayDialog({
           >
             <div className="rounded-[20px] border border-destructive-soft bg-destructive-soft px-5 py-4 text-destructive">
               <div className="label-caps text-current">Pengembalian</div>
-              <div className="text-[36px] leading-tight font-bold tracking-[-0.03em] tabular-nums">
+              <div className="text-[36px] leading-tight font-bold tracking-[-0.03em] whitespace-nowrap tabular-nums">
                 {formatRupiah(-total)}
               </div>
               <p className="text-sm text-current">Diberikan tunai dari kasir ke pelanggan.</p>
@@ -361,7 +361,7 @@ export function PayDialog({
               <span
                 data-testid="pay-change"
                 className={cn(
-                  'text-[32px] font-bold tabular-nums',
+                  'text-[32px] font-bold whitespace-nowrap tabular-nums',
                   paid >= total ? 'text-success' : 'text-destructive',
                 )}
               >
@@ -442,7 +442,7 @@ function TotalCard({ total, shortfall }: { total: number; shortfall: number }) {
       <div className="rounded-[20px] bg-muted px-5 py-4">
         <div className="label-caps">Total</div>
         <div
-          className="text-[36px] leading-tight font-bold tracking-[-0.03em] tabular-nums"
+          className="text-[30px] leading-tight font-bold tracking-[-0.03em] whitespace-nowrap tabular-nums"
           data-testid="pay-total"
         >
           {formatRupiah(total)}
@@ -452,7 +452,7 @@ function TotalCard({ total, shortfall }: { total: number; shortfall: number }) {
         <div className="rounded-[20px] border border-warning-border bg-warning-soft px-5 py-4 text-warning-foreground">
           <div className="label-caps text-current">Kasbon</div>
           <div
-            className="text-[36px] leading-tight font-bold tracking-[-0.03em] tabular-nums"
+            className="text-[30px] leading-tight font-bold tracking-[-0.03em] whitespace-nowrap tabular-nums"
             data-testid="kasbon-amount"
           >
             {formatRupiah(shortfall)}
